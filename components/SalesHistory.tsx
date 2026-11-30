@@ -204,6 +204,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ sales, onCancel, onE
                             {item.discount > 0 && (
                               <span className="text-[9px] font-black text-[#8c3a4b] bg-[#8c3a4b]/10 px-1.5 py-0.5 rounded">-{formatCurrency(item.discount)}</span>
                             )}
+                            {item.noLotDiscount && (
+                              <span className="text-[9px] font-black text-[#8a6a3f] bg-[#c9a876]/15 px-1.5 py-0.5 rounded">precio normal</span>
+                            )}
                           </li>
                         ))}
                       </ul>

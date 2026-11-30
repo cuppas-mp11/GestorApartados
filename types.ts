@@ -97,6 +97,10 @@ export interface ManualPriceException {
 
 export interface LotColorSettings {
   firstLotDate: string; // YYYY-MM-DD — fecha del primer lote con color (ancla el ciclo)
+  // YYYY-MM-DD — desde cuándo se aplican los descuentos por lote. Antes de esa fecha todo se
+  // vende a precio normal. Vacío/ausente = los descuentos ya están activos. Al llegar la fecha,
+  // cada lote cuenta con su fecha REAL de entrada.
+  discountsStartDate?: string;
   colors: string[]; // orden del ciclo, ej. ['ROSADO','ROJO','AMARILLO','PLATEADO','VERDE','AZUL']
   daysToFirstDiscount: number; // días en tienda para bajar al primer descuento (ej. 21)
   daysToFinalDiscount: number; // días en tienda para el descuento final (ej. 35)
@@ -228,6 +232,9 @@ export interface SaleItem {
   // (Venta Nueva). Si no viene, el stock se descuenta por FIFO como antes
   // (ventas viejas y la venta detallada, que no pide elegir lote).
   lotId?: string;
+  // true si la vendedora vendió esta prenda a precio normal aunque su lote ya tuviera
+  // descuento (prenda muy buena que se quiere vender a su precio real).
+  noLotDiscount?: boolean;
 }
 
 // Fase 2.5: una venta puede pagarse combinando varios métodos

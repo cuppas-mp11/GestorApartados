@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LotColorSettings, ManualPriceException } from '../types';
 import {
   getDisplayName, formatDate, formatCurrency,
-  getActiveLotColors, getLotColorForDate, getLotColorStyle,
+  getActiveLotColors, getLotColorForDate, getLotColorStyle, areLotDiscountsActive,
 } from '../utils';
 
 interface LotColorSettingsCardProps {
@@ -23,6 +23,7 @@ const strToPct = (s: string) => (parseFloat(s) || 0) / 100;
 export const LotColorSettingsCard: React.FC<LotColorSettingsCardProps> = ({ settings, aliases, onSave }) => {
   const [editing, setEditing] = useState(false);
   const [firstLotDate, setFirstLotDate] = useState(settings.firstLotDate);
+  const [discountsStartDate, setDiscountsStartDate] = useState(settings.discountsStartDate || '');
   const [colors, setColors] = useState<string[]>(
     Array.from({ length: COLOR_SLOTS }, (_, i) => settings.colors?.[i] || '')
   );
@@ -39,6 +40,7 @@ export const LotColorSettingsCard: React.FC<LotColorSettingsCardProps> = ({ sett
 
   const startEdit = () => {
     setFirstLotDate(settings.firstLotDate);
+    setDiscountsStartDate(settings.discountsStartDate || '');
     setColors(Array.from({ length: COLOR_SLOTS }, (_, i) => settings.colors?.[i] || ''));
     setDaysToFirstDiscount(String(settings.daysToFirstDiscount));
     setDaysToFinalDiscount(String(settings.daysToFinalDiscount));
@@ -100,6 +102,7 @@ export const LotColorSettingsCard: React.FC<LotColorSettingsCardProps> = ({ sett
 
     onSave({
       firstLotDate,
+      discountsStartDate: discountsStartDate || '',
       colors: cleanColors,
       daysToFirstDiscount: d1,
       daysToFinalDiscount: d2,
@@ -189,6 +192,11 @@ export const LotColorSettingsCard: React.FC<LotColorSettingsCardProps> = ({ sett
           </div>
         )}
 
+        {!areLotDiscountsActive(settings) && (
+          <p className="text-[11px] font-bold text-[#8a6a3f] bg-[#c9a876]/10 border border-[#c9a876]/30 rounded-lg px-3 py-2 mt-3">
+            Descuentos todavía no activos: empiezan el {formatDate(settings.discountsStartDate!)}. Mientras tanto todo se vende a precio normal.
+          </p>
+        )}
         <p className="text-[9px] text-slate-400 font-bold mt-3 pt-2 border-t border-slate-100">
           Primer lote: {formatDate(settings.firstLotDate)} · redondeo Q{settings.roundTo} · piso Q{settings.priceFloor}
         </p>
@@ -216,6 +224,21 @@ export const LotColorSettingsCard: React.FC<LotColorSettingsCardProps> = ({ sett
             value={firstLotDate}
             onChange={(e) => setFirstLotDate(e.target.value)}
           />
+        </div>
+
+        <div className="bg-[#c9a876]/10 border border-[#c9a876]/30 rounded-xl p-3">
+          <label className="block text-[9px] font-black text-[#8a6a3f] uppercase mb-1">
+            Los descuentos empiezan el <span className="normal-case text-slate-500">— antes de esa fecha todo se vende a precio normal; déjalo vacío si ya están activos</span>
+          </label>
+          <input
+            type="date"
+            className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold bg-white"
+            value={discountsStartDate}
+            onChange={(e) => setDiscountsStartDate(e.target.value)}
+          />
+          <p className="text-[9px] text-slate-500 mt-1.5 leading-relaxed">
+            Al llegar esa fecha, cada lote cuenta con su fecha real de entrada: los lotes viejos entrarán directo a la etapa de descuento que ya les toque.
+          </p>
         </div>
 
         <div>

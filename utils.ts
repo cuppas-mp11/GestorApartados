@@ -187,7 +187,13 @@ export const buildColorLotLabel = (entryDate: Date, settings: LotColorSettings):
 };
 
 // En qué etapa de precio está un lote hoy, según cuántos días lleva en tienda.
+// ¿Ya están activos los descuentos por lote? (la administradora puede fijar una fecha de arranque)
+export const areLotDiscountsActive = (settings: LotColorSettings): boolean =>
+  !settings.discountsStartDate || getLocalDateStr() >= settings.discountsStartDate;
+
 export const getLotStage = (entryDateISO: string, settings: LotColorSettings): LotStage => {
+  // Antes de la fecha de arranque todo se vende a precio normal, sin importar cuántos días lleve el lote.
+  if (!areLotDiscountsActive(settings)) return 'normal';
   const days = calculateDaysPassed(entryDateISO);
   if (days >= settings.daysToPullout) return 'pullout';
   if (days >= settings.daysToFinalDiscount) return 'final_discount';

@@ -34,9 +34,11 @@ interface QuickRow {
   // Descuento adicional manual (ej. por desperfecto), aparte del descuento
   // automático que ya trae el lote elegido según su etapa de rebaja.
   extraDiscount: number;
+  // Vender a precio normal aunque el lote tenga descuento (casilla chica, casos raros).
+  noLotDiscount?: boolean;
 }
 
-const emptyRow = (): QuickRow => ({ id: generateId(), garmentId: '', code: '', name: '', basePrice: 0, quantity: 1, lotId: '', extraDiscount: 0 });
+const emptyRow = (): QuickRow => ({ id: generateId(), garmentId: '', code: '', name: '', basePrice: 0, quantity: 1, lotId: '', extraDiscount: 0, noLotDiscount: false });
 
 interface RowComputed {
   lotsForRow: Lot[];
@@ -45,6 +47,7 @@ interface RowComputed {
   available: number;
   effectivePrice: number;
   lotDiscountTotal: number;
+  lotDiscountAvailable: boolean; // el lote trae descuento (aunque se haya desmarcado)
   totalDiscount: number;
   subtotal: number;
   lineTotal: number;
@@ -97,7 +100,9 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const selectedLot = lotsForRow.find((l) => l.id === row.lotId) || null;
     const available = row.lotId ? availableForLot(row.lotId, row.id) : 0;
     const effectivePrice = selectedLot ? getEffectivePriceForLot(selectedLot, row.basePrice, lotColorSettings) : row.basePrice;
-    const lotDiscountTotal = Math.max(0, row.basePrice - effectivePrice) * row.quantity;
+    const autoLotDiscount = Math.max(0, row.basePrice - effectivePrice) * row.quantity;
+    const lotDiscountAvailable = autoLotDiscount > 0;
+    const lotDiscountTotal = row.noLotDiscount ? 0 : autoLotDiscount;
     const extraDiscount = row.extraDiscount || 0;
     const totalDiscount = lotDiscountTotal + extraDiscount;
     const subtotal = row.basePrice * row.quantity;
@@ -105,7 +110,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const stage = selectedLot?.color ? getLotStage(selectedLot.entryDate, lotColorSettings) : null;
     const stageInfo = stage ? getStageInfo(stage) : null;
     const ready = row.garmentId !== '' && !!row.lotId && row.quantity > 0 && row.quantity <= available;
-    return { lotsForRow, needsLotChoice, selectedLot, available, effectivePrice, lotDiscountTotal, totalDiscount, subtotal, lineTotal, stage, stageInfo, ready };
+    return { lotsForRow, needsLotChoice, selectedLot, available, effectivePrice, lotDiscountTotal, lotDiscountAvailable, totalDiscount, subtotal, lineTotal, stage, stageInfo, ready };
   };
 
   const resetPaymentUi = () => {
@@ -132,6 +137,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
           updated.name = inv.name;
           updated.basePrice = inv.basePrice;
           updated.extraDiscount = 0;
+          updated.noLotDiscount = false;
           // Si solo hay un lote con stock de este código, se auto-selecciona
           // (nada que elegir); si hay varios, queda sin elegir hasta que la
           // vendedora vea la etiqueta física y marque cuál es.
@@ -150,6 +156,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
       } else if ('lotId' in updates && updates.lotId) {
         const max = Math.max(1, availableForLot(updates.lotId, row.id));
         updated.quantity = Math.max(1, Math.min(updated.quantity || 1, max));
+        updated.noLotDiscount = false;
       }
       return updated;
     }));
@@ -180,6 +187,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
         pricePerUnit: r.basePrice,
         discount: c.totalDiscount,
         lotId: r.lotId || undefined,
+        ...(r.noLotDiscount && c.lotDiscountAvailable ? { noLotDiscount: true } : {}),
       };
     });
 
@@ -501,10 +509,27 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                           </div>
                         </div>
 
-                        {c.lotDiscountTotal > 0 && (
-                          <p className="mt-2 text-[10px] font-black text-[#8c3a4b] bg-[#8c3a4b]/10 border border-[#8c3a4b]/20 rounded-lg px-2 py-1.5 inline-block">
-                            Descuento por lote ({c.stageInfo?.label}): -{formatCurrency(c.lotDiscountTotal)}
-                          </p>
+                        {c.lotDiscountAvailable && (
+                          <div className="mt-2 flex items-center justify-between gap-3 flex-wrap">
+                            {c.lotDiscountTotal > 0 ? (
+                              <p className="text-[10px] font-black text-[#8c3a4b] bg-[#8c3a4b]/10 border border-[#8c3a4b]/20 rounded-lg px-2 py-1.5 inline-block">
+                                Descuento por lote ({c.stageInfo?.label}): -{formatCurrency(c.lotDiscountTotal)}
+                              </p>
+                            ) : (
+                              <p className="text-[10px] font-black text-[#8a6a3f] bg-[#c9a876]/10 border border-[#c9a876]/30 rounded-lg px-2 py-1.5 inline-block">
+                                Se vende a precio normal
+                              </p>
+                            )}
+                            <label className="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer select-none hover:text-slate-600">
+                              <input
+                                type="checkbox"
+                                className="w-3 h-3 accent-[#2bb297]"
+                                checked={!!row.noLotDiscount}
+                                onChange={(e) => updateRow(row.id, { noLotDiscount: e.target.checked })}
+                              />
+                              Sin descuento de lote
+                            </label>
+                          </div>
                         )}
                       </>
                     )}
