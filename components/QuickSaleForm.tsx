@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { confirmDialog } from './ConfirmDialog';
 import { InventoryItem, Lot, Customer, Sale, SaleItem, SalePayment, PaymentMethod, LotColorSettings, LotStage } from '../types';
+import { GarmentPicker } from './GarmentPicker';
 import { generateId, formatCurrency, getStockForCode, paymentMethodLabel, amountsMatch, PAYMENT_METHODS, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle } from '../utils';
 import { CreditCustomerPicker } from './CreditCustomerPicker';
 
@@ -381,22 +382,13 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                     <div className="flex gap-2 items-start">
                       <div className="flex-1">
                         <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">Prenda</label>
-                        <select
-                          className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm font-bold focus:ring-2 focus:ring-[#2bb297]"
+                        <GarmentPicker
                           value={row.garmentId}
-                          onChange={(e) => updateRow(row.id, { garmentId: e.target.value })}
-                        >
-                          <option value="">-- Seleccionar --</option>
-                          {/* Solo prendas con stock (el catálogo real tiene cientos con 0), ordenadas por nombre y precio */}
-                          {[...inventory]
-                            .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }) || a.basePrice - b.basePrice)
+                          onChange={(id) => updateRow(row.id, { garmentId: id })}
+                          options={inventory
                             .filter((inv) => inv.id === row.garmentId || getStockForCode(inv.code, lots) > 0)
-                            .map((inv) => (
-                              <option key={inv.id} value={inv.id}>
-                                {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)}) · Stock: {getStockForCode(inv.code, lots)}
-                              </option>
-                            ))}
-                        </select>
+                            .map((inv) => ({ inv, stock: getStockForCode(inv.code, lots) }))}
+                        />
                       </div>
                       {rows.length > 1 && (
                         <button type="button" onClick={() => removeRow(row.id)} className="mt-5 p-2 text-[#8c3a4b]/70 hover:text-[#8c3a4b] transition">

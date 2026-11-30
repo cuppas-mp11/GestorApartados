@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { GarmentPicker } from './GarmentPicker';
 import { Reservation, ReservationStatus, InventoryItem, ReservationItem, Customer, Lot, LotColorSettings } from '../types';
 import { generateId, formatCurrency, parseLocalDateInput, getStockForCode, getLocalDateStr, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle } from '../utils';
 
@@ -264,23 +265,15 @@ export const ReservationForm: React.FC<ReservationFormProps> = ({ onAdd, invento
                 <div key={item.id} className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-3">
                   <div className="flex gap-2">
                     <div className="flex-1">
-                      <select
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-[#2bb297]"
+                      <GarmentPicker
+                        compact
+                        placeholder="-- Seleccionar Prenda --"
                         value={item.garmentId}
-                        onChange={(e) => updateItem(item.id, { garmentId: e.target.value })}
-                        required
-                      >
-                        <option value="">-- Seleccionar Prenda --</option>
-                        {/* Solo prendas con stock, ordenadas por nombre y precio */}
-                        {[...inventory]
-                          .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }) || a.basePrice - b.basePrice)
+                        onChange={(id) => updateItem(item.id, { garmentId: id })}
+                        options={inventory
                           .filter((inv) => inv.id === item.garmentId || availableStock(inv.code, item.id) > 0)
-                          .map((inv) => (
-                            <option key={inv.id} value={inv.id}>
-                              {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)}) · Stock: {availableStock(inv.code, item.id)}
-                            </option>
-                          ))}
-                      </select>
+                          .map((inv) => ({ inv, stock: availableStock(inv.code, item.id) }))}
+                      />
                     </div>
                     {items.length > 1 && (
                       <button
