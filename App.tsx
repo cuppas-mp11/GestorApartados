@@ -50,6 +50,7 @@ import { ExportMenu } from './components/ExportMenu';
 import { GarmentPriceCard } from './components/GarmentPriceCard';
 import { ConfirmHost, confirmDialog, infoDialog } from './components/ConfirmDialog';
 import { DailyClosingButton } from './components/DailyClosingButton';
+import { InitialLoadPanel } from './components/InitialLoadPanel';
 import { AbonosApartadosCard } from './components/AbonosApartadosCard';
 import { RenewalNotice } from './components/RenewalNotice';
 import { RenewedItemsPanel } from './components/RenewedItemsPanel';
@@ -527,6 +528,45 @@ const App: React.FC = () => {
     for (const lot of newLots) {
       await setDoc(doc(db, LOTS_COLLECTION, lot.id), lot);
     }
+  };
+
+  // Carga inicial desde Excel: se escribe en lotes de 400 documentos. Cada doc lleva
+  // `importId` para poder deshacer la importación completa.
+  const importInitialInventory = async (items: InventoryItem[], newLots: Lot[]) => {
+    if (role !== 'admin') return;
+    const writes: { col: string; id: string; data: unknown }[] = [
+      ...items.map((i) => ({ col: INVENTORY_COLLECTION, id: i.id, data: i })),
+      ...newLots.map((l) => ({ col: LOTS_COLLECTION, id: l.id, data: l })),
+    ];
+    for (let i = 0; i < writes.length; i += 400) {
+      const batch = writeBatch(db);
+      writes.slice(i, i + 400).forEach((w) => batch.set(doc(db, w.col, w.id), w.data as Record<string, unknown>));
+      await batch.commit();
+    }
+  };
+
+  const undoInitialImport = async (importId: string) => {
+    if (role !== 'admin') return;
+    const refs = [
+      ...inventory.filter((i) => i.importId === importId).map((i) => doc(db, INVENTORY_COLLECTION, i.id)),
+      ...lots.filter((l) => l.importId === importId).map((l) => doc(db, LOTS_COLLECTION, l.id)),
+    ];
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+      await batch.commit();
+    }
+  };
+
+  // No se deja deshacer si ya hay ventas o apartados que usan esos lotes/prendas.
+  const undoBlockedReason = (importId: string): string | null => {
+    const lotIds = new Set(lots.filter((l) => l.importId === importId).map((l) => l.id));
+    const itemIds = new Set(inventory.filter((i) => i.importId === importId).map((i) => i.id));
+    const usedBySale = sales.some((s) => s.items.some((it) => itemIds.has(it.garmentId)) || (s.stockAllocations || []).some((a) => lotIds.has(a.lotId)));
+    const usedByRes = reservations.some((r) => r.items.some((it) => itemIds.has(it.garmentId)) || (r.stockAllocations || []).some((a) => lotIds.has(a.lotId)));
+    return usedBySale || usedByRes
+      ? 'Ya hay ventas o apartados que usan estas prendas o lotes. Para empezar de nuevo usa "Reiniciar datos" (primero ventas y apartados).'
+      : null;
   };
 
   const deleteLot = async (id: string) => {
@@ -1899,8 +1939,9 @@ const App: React.FC = () => {
                 <p className="text-sm font-bold text-slate-400">Esta sección es solo para administradores.</p>
               </div>
             ) : (
-              <div className="max-w-xl">
+              <div className="max-w-xl space-y-6">
                 <DataResetPanel busy={resetBusy} onReset={resetTestData} />
+                <InitialLoadPanel inventory={inventory} lots={lots} lotColorSettings={lotColorSettings} onImport={importInitialInventory} onUndo={undoInitialImport} undoBlockedReason={undoBlockedReason} />
               </div>
             )
           )}

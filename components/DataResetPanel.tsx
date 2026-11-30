@@ -23,6 +23,12 @@ export const RESET_OPTIONS: ResetCollectionOption[] = [
   { key: 'pacas', label: 'Catálogo de pacas', defaultChecked: true },
   { key: 'pacaReconciliations', label: 'Costeos por sticker', defaultChecked: true },
   {
+    key: 'inventory',
+    label: 'Catálogo de prendas',
+    hint: 'Márcalo para arrancar con el inventario real (borra las prendas de prueba). Luego se importa el Excel.',
+    defaultChecked: false,
+  },
+  {
     key: 'customers',
     label: 'Clientas (libreta)',
     hint: 'Déjalo sin marcar si alguna clienta ya es real y quieres conservarla.',

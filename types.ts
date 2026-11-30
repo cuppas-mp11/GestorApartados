@@ -44,6 +44,7 @@ export interface InventoryItem {
   code: string;
   category?: string; // ej. "Blusas", "Pantalones" — opcional, para agrupar y reportar
   basePrice: number;
+  importId?: string; // si vino de una carga inicial desde Excel (para poder deshacerla)
 }
 
 // Cada entrega de mercadería genera uno o más "lotes" (uno por cada prenda/código
@@ -68,6 +69,7 @@ export interface Lot {
   verificationNote?: string; // razón cuando se marca "flagged"
   verifiedByEmail?: string;
   verifiedAt?: string;
+  importId?: string; // si vino de una carga inicial desde Excel (para poder deshacerla)
 }
 
 // ---- Sistema de lotes por color (reemplaza la alerta verde/ámbar/rojo) ----

@@ -226,7 +226,8 @@ export const getDiscountedPrice = (normalPrice: number, stage: LotStage, setting
   const percent = stage === 'first_discount' ? settings.firstDiscountPercent : settings.finalDiscountPercent;
   const raw = normalPrice * (1 - percent);
   const rounded = roundToMultiple(raw, settings.roundTo || 5);
-  return Math.max(settings.priceFloor || 0, rounded);
+  // Nunca sube el precio: si la prenda ya cuesta menos que el piso (ej. "Oferta" Q15), se queda como está.
+  return Math.min(normalPrice, Math.max(settings.priceFloor || 0, rounded));
 };
 
 // Precio sugerido para vender un código HOY: toma el lote más antiguo que

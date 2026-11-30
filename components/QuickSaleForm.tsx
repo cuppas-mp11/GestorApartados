@@ -379,15 +379,15 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                           onChange={(e) => updateRow(row.id, { garmentId: e.target.value })}
                         >
                           <option value="">-- Seleccionar --</option>
-                          {inventory.map((inv) => {
-                            const invStock = getStockForCode(inv.code, lots);
-                            const outOfStock = invStock <= 0 && inv.id !== row.garmentId;
-                            return (
-                              <option key={inv.id} value={inv.id} disabled={outOfStock}>
-                                {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)}) {outOfStock ? '· Sin stock' : `· Stock: ${invStock}`}
+                          {/* Solo prendas con stock (el catálogo real tiene cientos con 0), ordenadas por nombre y precio */}
+                          {[...inventory]
+                            .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }) || a.basePrice - b.basePrice)
+                            .filter((inv) => inv.id === row.garmentId || getStockForCode(inv.code, lots) > 0)
+                            .map((inv) => (
+                              <option key={inv.id} value={inv.id}>
+                                {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)}) · Stock: {getStockForCode(inv.code, lots)}
                               </option>
-                            );
-                          })}
+                            ))}
                         </select>
                       </div>
                       {rows.length > 1 && (

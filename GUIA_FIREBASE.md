@@ -830,3 +830,10 @@ Clic en **"Publicar"**. Sin estas reglas, la sección Compras no podrá guardar 
 - **Avisos:** globito rojo en el menú Apartados (vencidos) y en Inventario (etiquetas por cambiar); en Inicio, tarjetas de "vencidos", "por vencer (2 días)" y "etiquetas por cambiar".
 - **Finanzas (admin) → Abonos de apartados:** abonos en apartados activos, saldo a favor pendiente, y botón "Dar de baja" para saldos que nunca se usan; lo dado de baja cuenta como ingreso "Abonos no reclamados" en el Resumen de rentabilidad.
 - Usa colecciones que ya existen (`reservations`, `lots`, `customers`, `creditLedger`), por eso no hay que tocar las reglas.
+
+
+---
+
+## Paso 18: Carga inicial de inventario desde Excel (✅ no requiere cambios de reglas)
+
+En **Ajustes → Carga inicial de inventario**: se elige el Excel (hojas "Catálogo" y "Lotes"), se ve una vista previa con avisos y recién ahí se importa. Se puede **deshacer** la última importación mientras no existan ventas o apartados con esas prendas. Para arrancar con datos reales: Ajustes → Reiniciar datos (marcar también "Catálogo de prendas") → importar el Excel. Las listas de prendas en Venta Nueva y Apartados ahora muestran solo prendas con stock.

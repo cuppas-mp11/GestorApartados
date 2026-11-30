@@ -271,15 +271,15 @@ export const ReservationForm: React.FC<ReservationFormProps> = ({ onAdd, invento
                         required
                       >
                         <option value="">-- Seleccionar Prenda --</option>
-                        {inventory.map(inv => {
-                          const stock = availableStock(inv.code, item.id);
-                          const outOfStock = stock <= 0 && inv.id !== item.garmentId;
-                          return (
-                            <option key={inv.id} value={inv.id} disabled={outOfStock}>
-                              {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)}) {outOfStock ? '· Sin stock' : `· Stock: ${stock}`}
+                        {/* Solo prendas con stock, ordenadas por nombre y precio */}
+                        {[...inventory]
+                          .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }) || a.basePrice - b.basePrice)
+                          .filter((inv) => inv.id === item.garmentId || availableStock(inv.code, item.id) > 0)
+                          .map((inv) => (
+                            <option key={inv.id} value={inv.id}>
+                              {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)}) · Stock: {availableStock(inv.code, item.id)}
                             </option>
-                          );
-                        })}
+                          ))}
                       </select>
                     </div>
                     {items.length > 1 && (
