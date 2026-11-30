@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { confirmDialog } from './ConfirmDialog';
-import { InventoryItem, Lot, Reservation } from '../types';
-import { generateId, formatCurrency, getStockForCode, getReservedForCode } from '../utils';
+import { InventoryItem, Lot, Reservation, UserRole } from '../types';
+import { generateId, formatCurrency, formatDate, getStockForCode, getReservedForCode } from '../utils';
 import * as XLSX from 'xlsx';
 
 interface InventoryManagerProps {
@@ -9,9 +9,15 @@ interface InventoryManagerProps {
   lots: Lot[];
   reservations: Reservation[];
   onUpdate: (items: InventoryItem[]) => void;
+  role: UserRole | null;
+  onEditPrice: (item: InventoryItem, newPrice: number) => Promise<void> | void;
 }
 
-export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots, reservations, onUpdate }) => {
+export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots, reservations, onUpdate, role, onEditPrice }) => {
+  const [listSearch, setListSearch] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [editError, setEditError] = useState('');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [category, setCategory] = useState('');
@@ -90,6 +96,15 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
     };
     reader.readAsBinaryString(file);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const savePrice = async (item: InventoryItem) => {
+    const p = parseFloat(editPrice);
+    if (isNaN(p) || p <= 0) { setEditError('Escribe un precio mayor a 0.'); return; }
+    if (Math.abs(p - item.basePrice) < 0.005) { setEditingId(null); return; }
+    await onEditPrice(item, p);
+    setEditingId(null);
+    setEditError('');
   };
 
   const remove = async (id: string, name: string) => {
@@ -198,24 +213,57 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
             {formError && <p className="text-[11px] text-[#8c3a4b] font-bold">{formError}</p>}
           </form>
 
+          <input
+            type="text" placeholder="Buscar prenda por código, nombre o categoría..."
+            className="w-full px-3 py-2.5 mb-3 border border-slate-200 rounded-lg text-sm"
+            value={listSearch} onChange={(e) => setListSearch(e.target.value)}
+          />
           <div className="space-y-2">
             {items.length === 0 ? (
               <p className="text-center text-slate-400 py-8">No hay prendas registradas en la base de datos.</p>
             ) : (
-              items.map(item => (
+              [...items]
+                .sort((a, b) => a.code.localeCompare(b.code, 'es', { numeric: true }))
+                .filter((i) => {
+                  const q = listSearch.trim().toLowerCase();
+                  return !q || i.code.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || (i.category || '').toLowerCase().includes(q);
+                })
+                .map(item => (
                 <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-slate-50 transition-colors">
                   <div className="flex gap-4 items-center">
                     <span className="bg-slate-100 text-slate-500 text-[10px] font-black px-2 py-0.5 rounded border border-slate-200">{item.code}</span>
                     <div>
                       <span className="font-semibold text-slate-700">{item.name}</span>
                       {item.category && <span className="ml-2 text-[9px] text-slate-400 font-bold uppercase">{item.category}</span>}
+                      {editingId === item.id ? (
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-xs text-slate-400">Q</span>
+                          <input
+                            type="number" step="any" min="0" autoFocus
+                            className="w-24 px-2 py-1 border border-[#2bb297]/40 rounded-lg text-sm font-black text-center"
+                            value={editPrice}
+                            onChange={(e) => { setEditPrice(e.target.value); setEditError(''); }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') savePrice(item); if (e.key === 'Escape') setEditingId(null); }}
+                          />
+                          <button onClick={() => savePrice(item)} className="text-[10px] font-black text-white bg-[#2bb297] px-2.5 py-1 rounded-lg uppercase">Guardar</button>
+                          <button onClick={() => setEditingId(null)} className="text-[10px] font-black text-slate-500 uppercase">Cancelar</button>
+                          {editError && <span className="text-[10px] text-[#8c3a4b] font-bold">{editError}</span>}
+                        </div>
+                      ) : (
                       <p className="text-xs text-[#2bb297] font-bold">
                         {formatCurrency(item.basePrice)}
                         <span className="text-slate-400 font-medium"> · Disponible: {stockFor(item.code)}</span>
                         {getReservedForCode(item.code, reservations) > 0 && (
                           <span className="text-[#c9a876] font-bold"> · {getReservedForCode(item.code, reservations)} apartada(s)</span>
                         )}
+                        {role === 'admin' && (
+                          <button onClick={() => { setEditingId(item.id); setEditPrice(String(item.basePrice)); setEditError(''); }} className="ml-2 text-[10px] font-black text-[#8a6a3f] hover:underline uppercase">✎ Cambiar precio</button>
+                        )}
                       </p>
+                      )}
+                      {item.previousPrice !== undefined && editingId !== item.id && (
+                        <p className="text-[9px] text-slate-400">Antes: {formatCurrency(item.previousPrice)}{item.priceChangedAt ? ` · cambiado el ${formatDate(item.priceChangedAt)}` : ''}</p>
+                      )}
                     </div>
                   </div>
                   <button onClick={() => remove(item.id, item.name)} className="text-[#8c3a4b]/60 hover:text-[#8c3a4b] p-2 rounded-full hover:bg-[#8c3a4b]/10 transition">

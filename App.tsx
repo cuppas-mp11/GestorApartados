@@ -1365,6 +1365,21 @@ const App: React.FC = () => {
     }
   };
 
+  // Cambiar el precio de una prenda del catálogo (solo admin). Las ventas y los apartados
+  // ya hechos no cambian (guardan su precio); lo que sale a la venta desde ahora usa el nuevo.
+  const editInventoryPrice = async (item: InventoryItem, newPrice: number) => {
+    if (role !== 'admin') {
+      alert('Solo un administrador puede cambiar precios.');
+      return;
+    }
+    await updateDoc(doc(db, INVENTORY_COLLECTION, item.id), {
+      basePrice: newPrice,
+      previousPrice: item.basePrice,
+      priceChangedAt: new Date().toISOString(),
+      priceChangedByEmail: user?.email || 'desconocido',
+    });
+  };
+
   // ---- Fase 3: Costos, gastos y rentabilidad (solo admin) ----
 
   // Registra un nuevo Precio por prenda (con la fecha desde la que rige). Siempre
@@ -1838,7 +1853,7 @@ const App: React.FC = () => {
                 <RenewedItemsPanel reservations={reservations} aliases={aliases} onLabelsDone={markLabelsDone} />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
-                <InventoryManager items={inventory} lots={lots} reservations={reservations} onUpdate={handleInventoryUpdate} />
+                <InventoryManager items={inventory} lots={lots} reservations={reservations} onUpdate={handleInventoryUpdate} role={role} onEditPrice={editInventoryPrice} />
                 {role === 'admin' && (
                   <StockEntryForm inventory={inventory} onSubmit={addStockEntry} lotColorSettings={lotColorSettings} />
                 )}
@@ -1857,7 +1872,7 @@ const App: React.FC = () => {
                 )}
               </div>
 
-              <InventoryCatalogTable items={inventory} lots={lots} reservations={reservations} />
+              <InventoryCatalogTable items={inventory} lots={lots} reservations={reservations} lotColorSettings={lotColorSettings} />
             </div>
           )}
 

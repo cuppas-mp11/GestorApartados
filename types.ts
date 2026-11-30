@@ -45,6 +45,10 @@ export interface InventoryItem {
   category?: string; // ej. "Blusas", "Pantalones" — opcional, para agrupar y reportar
   basePrice: number;
   importId?: string; // si vino de una carga inicial desde Excel (para poder deshacerla)
+  // Rastro del último cambio de precio (solo admin puede cambiarlo)
+  previousPrice?: number;
+  priceChangedAt?: string;
+  priceChangedByEmail?: string;
 }
 
 // Cada entrega de mercadería genera uno o más "lotes" (uno por cada prenda/código
