@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { InventoryItem } from '../types';
-import { formatCurrency } from '../utils';
+import { formatCurrency, isJewelry } from '../utils';
 
 export interface PickerOption {
   inv: InventoryItem;
@@ -16,7 +16,7 @@ interface GarmentPickerProps {
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-export const isJewelry = (inv: InventoryItem) => inv.category === 'Joyería' || /^A\d/i.test(inv.code);
+export { isJewelry };
 
 // Selector de prenda con buscador: se puede escribir para filtrar (por código, nombre o
 // precio, varias palabras a la vez: "blusa 40") y las joyas (A#) quedan agrupadas en un

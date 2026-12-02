@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { InventoryItem, Lot, LotColorSettings } from '../types';
 import {
   generateId, parseLocalDateInput, formatCurrency, getLocalDateStr,
-  buildColorLotLabel, getLotColorForDate, getLotColorStyle,
+  buildColorLotLabel, getLotColorForDate, getLotColorStyle, formatLotColorCode, isNoColorItem,
 } from '../utils';
 
 interface StockEntryFormProps {
@@ -43,17 +43,19 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
     }
 
     const chosenDate = parseLocalDateInput(entryDate).toISOString();
+    const noColorLabel = `SIN COLOR ${formatLotColorCode(chosenDate)}`;
     const newLots: Lot[] = validRows.map((r) => {
       const inv = inventory.find((i) => i.id === r.code)!;
+      const noColor = isNoColorItem(inv);
       return {
         id: generateId(),
         code: inv.code,
-        label,
+        label: noColor ? noColorLabel : label,
         entryDate: chosenDate,
         quantityIn: r.quantity,
         quantityRemaining: r.quantity,
         note: note.trim(),
-        color,
+        ...(noColor ? {} : { color }),
       };
     });
 
@@ -126,6 +128,9 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                     value={row.quantity}
                     onChange={(e) => updateRow(row.id, { quantity: Math.max(1, parseInt(e.target.value) || 1) })}
                   />
+                  {(() => { const sel = inventory.find((i) => i.id === row.code); return sel && isNoColorItem(sel) ? (
+                    <span className="text-[10px] text-slate-400 whitespace-nowrap" title="Oferta, Pieza verano y Joyas no llevan color ni descuento">sin color</span>
+                  ) : null; })()}
                   {rows.length > 1 && (
                     <button type="button" onClick={() => removeRow(row.id)} className="text-[#8c3a4b]/60 hover:text-[#8c3a4b] p-1">✕</button>
                   )}

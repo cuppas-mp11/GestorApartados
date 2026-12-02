@@ -186,6 +186,28 @@ export const buildColorLotLabel = (entryDate: Date, settings: LotColorSettings):
   return color ? `${color} ${code}` : code;
 };
 
+// ---- Prendas "sin color": Oferta, Pieza verano y Joyas ----
+// Estas prendas no llevan etiqueta de color ni reciben descuento por lote:
+// ya están en liquidación (o no rotan por ciclo). Siempre van en un lote sin color.
+export const isJewelry = (inv: { code: string; category?: string }): boolean =>
+  inv.category === 'Joyería' || /^A\d/i.test(inv.code);
+
+const normalizeName = (s: string): string =>
+  (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+export const isNoColorItem = (inv: { code: string; name: string; category?: string }): boolean => {
+  const n = normalizeName(inv.name);
+  return n.startsWith('oferta') || n === 'pieza verano' || isJewelry(inv);
+};
+
+// Registro de códigos sin color (se actualiza desde App cuando cambia el catálogo),
+// para que el precio nunca descuente una de estas prendas aunque alguien la meta en un lote de color.
+let NO_COLOR_CODES = new Set<string>();
+export const registerNoColorCodes = (inventory: { code: string; name: string; category?: string }[]): void => {
+  NO_COLOR_CODES = new Set(inventory.filter(isNoColorItem).map((i) => i.code));
+};
+export const isNoColorCode = (code: string): boolean => NO_COLOR_CODES.has(code);
+
 // En qué etapa de precio está un lote hoy, según cuántos días lleva en tienda.
 // ¿Ya están activos los descuentos por lote? (la administradora puede fijar una fecha de arranque)
 export const areLotDiscountsActive = (settings: LotColorSettings): boolean =>
@@ -249,7 +271,7 @@ export const getEffectivePriceForCode = (
 ): number => {
   const candidates = getCandidateLotsForCode(code, lots).filter((l) => l.quantityRemaining > 0);
   const oldest = candidates[0];
-  if (!oldest || !oldest.color) return normalPrice;
+  if (!oldest || !oldest.color || isNoColorCode(code)) return normalPrice;
   const stage = getLotStage(oldest.entryDate, settings);
   return getDiscountedPrice(normalPrice, stage, settings);
 };
@@ -263,7 +285,7 @@ export const getEffectivePriceForLot = (
   normalPrice: number,
   settings: LotColorSettings
 ): number => {
-  if (!lot.color) return normalPrice;
+  if (!lot.color || isNoColorCode(lot.code)) return normalPrice;
   const stage = getLotStage(lot.entryDate, settings);
   return getDiscountedPrice(normalPrice, stage, settings);
 };
@@ -618,9 +640,12 @@ export const getReservationCashSince = (reservations: Reservation[], previous: D
       return d <= untilDate && (previous ? d > previous.date : d === untilDate);
     }).reduce((a, p) => a + (p.amount || 0), 0), 0);
 
-// Lote más reciente (por fecha de entrada): a donde pasan las prendas de un apartado vencido.
-export const getLatestLot = (lots: Lot[]): Lot | undefined =>
-  [...lots].sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime())[0];
+// Entrega de color más reciente (por fecha de entrada): a donde pasan las prendas de un apartado vencido.
+// Devuelve cualquiera de sus lotes (todos comparten etiqueta, color y fecha); las prendas sin color no cuentan.
+export const getLatestColorDelivery = (lots: Lot[]): Lot | undefined =>
+  [...lots]
+    .filter((l) => !!l.color && !isNoColorCode(l.code))
+    .sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime())[0];
 
 // Avisos de apartados: pendientes que ya vencieron y los que vencen en los próximos `withinDays` días.
 export const getReservationAlerts = (reservations: Reservation[], withinDays = 2) => {

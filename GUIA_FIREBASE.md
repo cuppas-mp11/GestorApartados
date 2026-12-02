@@ -837,3 +837,8 @@ Clic en **"Publicar"**. Sin estas reglas, la sección Compras no podrá guardar 
 ## Paso 18: Carga inicial de inventario desde Excel (✅ no requiere cambios de reglas)
 
 En **Ajustes → Carga inicial de inventario**: se elige el Excel (hojas "Catálogo" y "Lotes"), se ve una vista previa con avisos y recién ahí se importa. Se puede **deshacer** la última importación mientras no existan ventas o apartados con esas prendas. Para arrancar con datos reales: Ajustes → Reiniciar datos (marcar también "Catálogo de prendas") → importar el Excel. Las listas de prendas en Venta Nueva y Apartados ahora muestran solo prendas con stock.
+
+
+## Paso 19: Prendas sin color y corrección de apartados vencidos (✅ no requiere cambios de reglas)
+
+Oferta, Pieza verano y Joyas ya no llevan color ni descuento: al registrar mercadería quedan en un lote "SIN COLOR dd/mm". Además, al liberar un apartado vencido, cada prenda pasa ahora al lote de su mismo código en la entrega más reciente.

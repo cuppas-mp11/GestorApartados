@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { InventoryItem, Lot, LotColorSettings } from '../types';
-import { generateId, getActiveLotColors, getLotColorForDate, formatLotColorCode, parseLocalDateInput } from '../utils';
+import { generateId, getActiveLotColors, getLotColorForDate, formatLotColorCode, parseLocalDateInput, isNoColorItem } from '../utils';
 import { confirmDialog, infoDialog } from './ConfirmDialog';
 
 interface InitialLoadPanelProps {
@@ -99,6 +99,11 @@ export const InitialLoadPanel: React.FC<InitialLoadPanelProps> = ({ inventory, l
       });
 
       const knownCodes = new Set([...fileCodes, ...existingCodes.keys()]);
+      // Oferta, Pieza verano y Joyas nunca van en lotes de color
+      const noColorCodes = new Set<string>([
+        ...newItems.filter((i) => isNoColorItem(i)).map((i) => i.code),
+        ...inventory.filter((i) => isNoColorItem(i)).map((i) => i.code),
+      ]);
       const configuredColors = getActiveLotColors(lotColorSettings);
       const activeColors = configuredColors.map((c) => c.toUpperCase());
       const newLots: Lot[] = [];
@@ -121,7 +126,11 @@ export const InitialLoadPanel: React.FC<InitialLoadPanelProps> = ({ inventory, l
         if (qIn === 0) return;
 
         const entry = parseLocalDateInput(dateStr);
-        const isLegacy = loteRaw.toUpperCase() === 'ANTERIOR';
+        let isLegacy = loteRaw.toUpperCase() === 'ANTERIOR';
+        if (!isLegacy && noColorCodes.has(code)) {
+          warnings.push(`${where}: ${code} es Oferta, Pieza verano o Joya y no lleva color; se carga en el lote sin color.`);
+          isLegacy = true;
+        }
         let color: string | undefined;
         let label = 'ANTERIOR';
         if (!isLegacy) {

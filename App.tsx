@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   collection,
@@ -83,7 +83,9 @@ import {
   getCashSalesSince,
   getPurchasesSince,
   getReservationCashSince,
-  getLatestLot,
+  getLatestColorDelivery,
+  isNoColorCode,
+  registerNoColorCodes,
   getLotColorStyle,
   getReservationAlerts,
   getEffectivePriceForLot,
@@ -130,6 +132,8 @@ const App: React.FC = () => {
 
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  // Oferta, Pieza verano y Joyas: nunca llevan descuento de lote (se registra antes de pintar la pantalla)
+  useMemo(() => registerNoColorCodes(inventory), [inventory]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
   const [lotColorSettings, setLotColorSettings] = useState<LotColorSettings>(DEFAULT_LOT_COLOR_SETTINGS);
@@ -617,13 +621,22 @@ const App: React.FC = () => {
     const customerRef = customerMatch ? doc(db, CUSTOMERS_COLLECTION, customerMatch.id) : null;
     const hasStock = !res.stockRestored && !!res.stockAllocations?.length;
     const allocations = hasStock ? res.stockAllocations! : [];
-    const latest = wasOverdue && hasStock ? getLatestLot(lots) : undefined;
+    // Entrega de color más reciente: a ella pasan las prendas (de color) de un apartado vencido.
+    const delivery = wasOverdue && hasStock ? getLatestColorDelivery(lots) : undefined;
     let renewal = null as ReservationRenewal | null;
+
+    // Para cada prenda apartada, ¿a qué lote del mismo código pasa? (se crea si ese código aún no tiene lote en esa entrega)
+    const plan = allocations.map((a) => {
+      const origin = lots.find((l) => l.id === a.lotId);
+      const move = !!delivery && !!origin && !isNoColorCode(a.code) && origin.label !== delivery.label;
+      const target = move ? lots.find((l) => l.code === a.code && l.label === delivery!.label) : undefined;
+      return { a, move, targetId: target?.id };
+    });
 
     await runTransaction(db, async (transaction) => {
       renewal = null;
       // ---- lecturas ----
-      const lotIds = Array.from(new Set([...allocations.map((a) => a.lotId), ...(latest ? [latest.id] : [])]));
+      const lotIds = Array.from(new Set([...plan.map((p) => p.a.lotId), ...plan.filter((p) => p.targetId).map((p) => p.targetId!)]));
       const fresh = new Map<string, Lot>();
       for (const id of lotIds) {
         const snap = await transaction.get(doc(db, LOTS_COLLECTION, id));
@@ -645,22 +658,43 @@ const App: React.FC = () => {
         cur.qtyIn += qtyIn;
         delta.set(id, cur);
       };
-      const latestFresh = latest ? fresh.get(latest.id) : undefined;
-      let movedQty = 0;
-      for (const a of allocations) {
+      const newLots = new Map<string, Lot>(); // código -> lote nuevo en la entrega más reciente
+      const movedKeys = new Set<string>();
+      for (const p of plan) {
+        const { a } = p;
         if (!fresh.has(a.lotId)) continue; // el lote de origen ya no existe
-        if (latestFresh && a.lotId !== latestFresh.id) {
+        if (p.move && delivery) {
           bump(a.lotId, 0, -a.quantity); // la prenda deja de contar en su lote de origen...
-          movedQty += a.quantity;
+          movedKeys.add(`${a.lotId}|${a.code}`);
+          if (p.targetId && fresh.has(p.targetId)) {
+            bump(p.targetId, a.quantity, a.quantity); // ...y pasa al lote de su mismo código en la entrega nueva
+          } else {
+            const existing = newLots.get(a.code);
+            if (existing) {
+              existing.quantityIn += a.quantity;
+              existing.quantityRemaining += a.quantity;
+            } else {
+              newLots.set(a.code, {
+                id: generateId(),
+                code: a.code,
+                label: delivery.label,
+                entryDate: delivery.entryDate,
+                quantityIn: a.quantity,
+                quantityRemaining: a.quantity,
+                note: `Prenda renovada del apartado #${res.correlative}`,
+                ...(delivery.color ? { color: delivery.color } : {}),
+              });
+            }
+          }
         } else {
-          bump(a.lotId, a.quantity, 0); // ...o vuelve a su lote normalmente
+          bump(a.lotId, a.quantity, 0); // vuelve a su lote normalmente
         }
       }
-      if (latestFresh && movedQty > 0) {
-        bump(latestFresh.id, movedQty, movedQty); // ...y pasa al lote más reciente
-        const stage = latestFresh.color ? getLotStage(latestFresh.entryDate, lotColorSettings) : 'normal';
+      if (delivery && movedKeys.size > 0) {
+        for (const nl of newLots.values()) transaction.set(doc(db, LOTS_COLLECTION, nl.id), nl);
+        const stage = getLotStage(delivery.entryDate, lotColorSettings);
         const lines: ReservationRenewalLine[] = res.items
-          .filter((it) => it.lotId !== latestFresh.id)
+          .filter((it) => it.lotId && movedKeys.has(`${it.lotId}|${it.code}`))
           .map((it) => {
             const base = inventory.find((g) => g.id === it.garmentId)?.basePrice ?? it.basePrice ?? it.pricePerUnit;
             return {
@@ -668,16 +702,16 @@ const App: React.FC = () => {
               name: it.name,
               quantity: it.quantity,
               ...(it.lotLabel ? { fromLotLabel: it.lotLabel } : {}),
-              newPrice: getEffectivePriceForLot(latestFresh, base, lotColorSettings),
+              newPrice: getEffectivePriceForLot({ ...delivery, code: it.code }, base, lotColorSettings),
             };
           });
         renewal = {
           at: new Date().toISOString(),
           byEmail: user?.email || 'desconocido',
-          toLotId: latestFresh.id,
-          toLotLabel: latestFresh.label,
-          ...(latestFresh.color ? { toLotColor: latestFresh.color } : {}),
-          toLotStageLabel: latestFresh.color ? getStageInfo(stage).label : 'Precio normal',
+          toLotId: delivery.id,
+          toLotLabel: delivery.label,
+          ...(delivery.color ? { toLotColor: delivery.color } : {}),
+          toLotStageLabel: getStageInfo(stage).label,
           toLotIsFresh: stage === 'normal',
           lines,
         };
