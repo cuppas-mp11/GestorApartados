@@ -109,7 +109,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const subtotal = row.basePrice * row.quantity;
     const lineTotal = Math.max(0, subtotal - totalDiscount);
     const stage = selectedLot?.color ? getLotStage(selectedLot.entryDate, lotColorSettings) : null;
-    const stageInfo = stage ? getStageInfo(stage) : null;
+    const stageInfo = stage ? getStageInfo(stage, lotColorSettings) : null;
     const ready = row.garmentId !== '' && !!row.lotId && row.quantity > 0 && row.quantity <= available;
     return { lotsForRow, needsLotChoice, selectedLot, available, effectivePrice, lotDiscountTotal, lotDiscountAvailable, totalDiscount, subtotal, lineTotal, stage, stageInfo, ready };
   };
@@ -417,7 +417,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                                 {c.lotsForRow.map((lot) => {
                                   const price = getEffectivePriceForLot(lot, row.basePrice, lotColorSettings);
                                   const stage = lot.color ? getLotStage(lot.entryDate, lotColorSettings) : null;
-                                  const info = stage ? getStageInfo(stage) : null;
+                                  const info = stage ? getStageInfo(stage, lotColorSettings) : null;
                                   const avail = availableForLot(lot.id, row.id);
                                   const priceLabel = price !== row.basePrice
                                     ? `${formatCurrency(row.basePrice)} → ${formatCurrency(price)}${info ? ` (${info.label})` : ''}`

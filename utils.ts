@@ -119,7 +119,7 @@ export const DEFAULT_LOT_COLOR_SETTINGS: LotColorSettings = {
   daysToFinalDiscount: 35,
   daysToPullout: 42,
   firstDiscountPercent: 0.15,
-  finalDiscountPercent: 0.30,
+  finalDiscountPercent: 0.25,
   roundTo: 5,
   priceFloor: 35,
   manualExceptions: [
@@ -223,10 +223,13 @@ export const getLotStage = (entryDateISO: string, settings: LotColorSettings): L
   return 'normal';
 };
 
-export const getStageInfo = (stage: LotStage): { label: string; level: 'green' | 'amber' | 'red' | 'slate' } => {
+export const getStageInfo = (stage: LotStage, settings?: LotColorSettings): { label: string; level: 'green' | 'amber' | 'red' | 'slate' } => {
+  // Los porcentajes salen de la configuración (la administradora puede cambiarlos); sin ella se usan los de fábrica.
+  const s = settings || DEFAULT_LOT_COLOR_SETTINGS;
+  const pct = (x: number) => `-${Math.round(x * 100)}%`;
   switch (stage) {
-    case 'first_discount': return { label: 'Precio rebajado (-15%)', level: 'amber' };
-    case 'final_discount': return { label: 'Última oportunidad (-30%)', level: 'red' };
+    case 'first_discount': return { label: `Precio rebajado (${pct(s.firstDiscountPercent)})`, level: 'amber' };
+    case 'final_discount': return { label: `Última oportunidad (${pct(s.finalDiscountPercent)})`, level: 'red' };
     case 'pullout': return { label: 'Sacar de los estantes', level: 'slate' };
     default: return { label: 'Precio normal', level: 'green' };
   }

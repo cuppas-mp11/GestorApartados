@@ -711,7 +711,7 @@ const App: React.FC = () => {
           toLotId: delivery.id,
           toLotLabel: delivery.label,
           ...(delivery.color ? { toLotColor: delivery.color } : {}),
-          toLotStageLabel: getStageInfo(stage).label,
+          toLotStageLabel: getStageInfo(stage, lotColorSettings).label,
           toLotIsFresh: stage === 'normal',
           lines,
         };

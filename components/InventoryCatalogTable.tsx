@@ -95,7 +95,7 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {lotGroups.map((g) => {
                   const c = getLotColorStyle(g.color);
-                  const stage = g.color ? getStageInfo(getLotStage(g.entryDate, lotColorSettings)) : null;
+                  const stage = g.color ? getStageInfo(getLotStage(g.entryDate, lotColorSettings), lotColorSettings) : null;
                   return (
                     <button
                       key={g.label}

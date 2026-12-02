@@ -54,7 +54,7 @@ export const ReservationForm: React.FC<ReservationFormProps> = ({ onAdd, invento
     if (!lot) return { ...item, lotId: undefined, lotLabel: undefined, lotColor: undefined, basePrice, pricePerUnit: basePrice, priceNote: undefined };
     const price = getEffectivePriceForLot(lot, basePrice, lotColorSettings);
     const stage = lot.color ? getLotStage(lot.entryDate, lotColorSettings) : null;
-    const info = stage ? getStageInfo(stage) : null;
+    const info = stage ? getStageInfo(stage, lotColorSettings) : null;
     return {
       ...item,
       lotId: lot.id,

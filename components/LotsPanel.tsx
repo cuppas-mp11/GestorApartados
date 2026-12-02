@@ -211,7 +211,7 @@ export const LotsPanel: React.FC<LotsPanelProps> = ({ inventory, lots, role, onD
                       <span className="text-[10px] font-black uppercase px-2 py-1 rounded-full bg-white/70">{rotationAlert.label}</span>
                       {lot.color && (() => {
                         const stage = getLotStage(lot.entryDate, lotColorSettings);
-                        const info = getStageInfo(stage);
+                        const info = getStageInfo(stage, lotColorSettings);
                         return (
                           <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${stageBadgeStyles[info.level]}`}>
                             {info.label}
@@ -456,7 +456,7 @@ export const LotsPanel: React.FC<LotsPanelProps> = ({ inventory, lots, role, onD
                       <p className="text-[9px] font-black uppercase mt-1">{rotationAlert.label} · {g.weeks} sem.</p>
                       {g.color && (() => {
                         const stage = getLotStage(g.entryDate, lotColorSettings);
-                        const info = getStageInfo(stage);
+                        const info = getStageInfo(stage, lotColorSettings);
                         return (
                           <span className={`inline-block mt-1.5 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${stageBadgeStyles[info.level]}`}>
                             {info.label}
