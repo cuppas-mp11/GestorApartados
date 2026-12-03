@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { EnvBanner } from './components/EnvBanner';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   collection,
@@ -1608,7 +1609,7 @@ const App: React.FC = () => {
     );
   }
 
-  if (!user) return <Login />;
+  if (!user) return <><EnvBanner /><Login /></>;
 
   if (dataLoading) {
     return (
@@ -1638,6 +1639,7 @@ const App: React.FC = () => {
       <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
 
       <div className="flex-1 min-w-0">
+        <EnvBanner />
         {/* Barra superior */}
         <header className="bg-white border-b border-slate-100 px-4 sm:px-6 py-4 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-3">
