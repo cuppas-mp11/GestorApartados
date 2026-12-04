@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Reservation, ReservationStatus } from '../types';
-import { formatCurrency, formatDate, getBalance, getTotalPaid, getTotalPrice } from '../utils';
+import { formatCurrency, formatDate, getLotColorStyle, getBalance, getTotalPaid, getTotalPrice } from '../utils';
 
 interface CustomerBalancesProps {
   reservations: Reservation[];
@@ -77,7 +77,7 @@ export const CustomerBalances: React.FC<CustomerBalancesProps> = ({ reservations
                           <li key={it.id} className="flex justify-between gap-2 text-slate-700">
                             <span className="min-w-0">
                               <span className="font-black">{it.quantity}×</span> {it.name}
-                              {it.lotLabel && <span className="text-slate-400"> · {it.lotLabel}</span>}
+                              {it.lotLabel && (() => { const b = getLotColorStyle(it.lotColor); return <span className="ml-1.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase" style={{ backgroundColor: b.bg, color: b.text }}>{it.lotLabel}</span>; })()}
                             </span>
                             <span className="whitespace-nowrap text-slate-500">{formatCurrency(it.pricePerUnit * it.quantity)}</span>
                           </li>
