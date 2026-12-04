@@ -7,6 +7,7 @@ interface CustomerManagerProps {
   customers: Customer[];
   creditLedger: CreditTransaction[];
   role: UserRole | null;
+  onAdd: (name: string, phone: string) => Promise<void>;
   onUpdate: (id: string, updates: { name?: string; phone?: string }) => void;
   onDelete: (id: string) => void;
   onAdjustCredit: (customerId: string, delta: number, note: string) => void;
@@ -20,12 +21,17 @@ const CREDIT_TYPE_LABELS: Record<string, string> = {
   WRITTEN_OFF: 'Dado de baja (pasó a ingreso)',
 };
 
-export const CustomerManager: React.FC<CustomerManagerProps> = ({ customers, creditLedger, role, onUpdate, onDelete, onAdjustCredit }) => {
+export const CustomerManager: React.FC<CustomerManagerProps> = ({ customers, creditLedger, role, onAdd, onUpdate, onDelete, onAdjustCredit }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editError, setEditError] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newError, setNewError] = useState('');
+  const [newSaving, setNewSaving] = useState(false);
   const [ledgerForId, setLedgerForId] = useState<string | null>(null);
   const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const [adjustAmount, setAdjustAmount] = useState('');
@@ -33,6 +39,21 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ customers, cre
   const [adjustError, setAdjustError] = useState('');
 
   const sorted = [...customers].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+
+  const submitNew = async () => {
+    const cleanPhone = newPhone.replace(/\D/g, '').slice(0, 8);
+    if (!newName.trim()) { setNewError('Escribe el nombre de la clienta.'); return; }
+    if (cleanPhone.length !== 8) { setNewError('El teléfono debe tener exactamente 8 dígitos.'); return; }
+    setNewSaving(true);
+    try {
+      await onAdd(newName, cleanPhone);
+      setAdding(false); setNewName(''); setNewPhone(''); setNewError('');
+    } catch (err) {
+      setNewError(err instanceof Error ? err.message : 'No se pudo guardar la clienta.');
+    } finally {
+      setNewSaving(false);
+    }
+  };
 
   const startEdit = (c: Customer) => {
     setEditingId(c.id);
@@ -102,9 +123,37 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ customers, cre
         </div>
 
         <div className="p-5 overflow-y-auto flex-1">
+          {adding ? (
+            <div className="mb-3 p-3 border border-[#2bb297]/40 rounded-lg bg-[#2bb297]/5 space-y-2">
+              <p className="text-[10px] font-black text-[#1a8a72] uppercase tracking-widest">Nueva clienta</p>
+              <input
+                autoFocus
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Nombre completo"
+              />
+              <input
+                inputMode="numeric"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                placeholder="Teléfono (8 dígitos)"
+              />
+              {newError && <p className="text-[11px] text-[#8c3a4b] font-bold">{newError}</p>}
+              <div className="flex gap-2">
+                <button onClick={submitNew} disabled={newSaving} className="flex-1 bg-[#2bb297] disabled:bg-slate-300 text-white text-xs font-bold py-2 rounded-lg">{newSaving ? 'Guardando...' : 'Guardar clienta'}</button>
+                <button onClick={() => { setAdding(false); setNewError(''); }} className="flex-1 bg-slate-200 text-slate-600 text-xs font-bold py-2 rounded-lg">Cancelar</button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => setAdding(true)} className="w-full mb-3 border-2 border-dashed border-[#2bb297]/40 hover:bg-[#2bb297]/5 text-[#1a8a72] text-xs font-black uppercase tracking-wide py-2.5 rounded-lg transition">
+              + Agregar clienta
+            </button>
+          )}
           {sorted.length === 0 ? (
             <p className="text-center text-slate-400 py-8 text-sm">
-              Aún no hay clientes registrados. Se agregan solos al crear el primer apartado de cada persona.
+              Aún no hay clientes registrados. Agrégalas aquí, o se crean solas con el primer apartado de cada persona.
             </p>
           ) : (
             <div className="space-y-2">

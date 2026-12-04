@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { GarmentPicker } from './GarmentPicker';
+import { LotPicker } from './LotPicker';
+import { QtyStepper } from './QtyStepper';
 import { Reservation, ReservationStatus, InventoryItem, ReservationItem, Customer, Lot, LotColorSettings } from '../types';
-import { generateId, formatCurrency, parseLocalDateInput, getStockForCode, getLocalDateStr, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle } from '../utils';
+import { generateId, formatCurrency, parseLocalDateInput, getStockForCode, getLocalDateStr, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle, normalizeText } from '../utils';
 
 interface ReservationFormProps {
   onAdd: (reservation: Reservation) => Promise<void>;
@@ -68,7 +70,7 @@ export const ReservationForm: React.FC<ReservationFormProps> = ({ onAdd, invento
 
   // Autocompletar teléfono cuando el nombre coincide EXACTO con un cliente ya registrado
   useEffect(() => {
-    const match = customers.find(c => c.name.trim().toLowerCase() === customerName.trim().toLowerCase());
+    const match = customers.find(c => normalizeText(c.name.trim()) === normalizeText(customerName.trim()));
     if (match && customerName.trim() !== '') {
       setPhoneNumber(match.phone);
       setPhoneError('');
@@ -300,24 +302,23 @@ export const ReservationForm: React.FC<ReservationFormProps> = ({ onAdd, invento
                             <label className="block text-[9px] font-black text-[#1a8a72] uppercase mb-1">
                               Lote / etiqueta <span className="normal-case text-slate-400">— según la etiqueta física de la prenda</span>
                             </label>
-                            <select
-                              className="w-full px-3 py-2 border-2 border-[#2bb297]/40 rounded-lg text-sm font-bold focus:ring-2 focus:ring-[#2bb297]"
+                            <LotPicker
                               value={item.lotId || ''}
-                              onChange={(e) => chooseLot(item.id, e.target.value)}
-                            >
-                              <option value="">-- Elegir lote --</option>
-                              {lotsAvail.map((lot) => {
+                              onChange={(id) => chooseLot(item.id, id)}
+                              options={lotsAvail.map((lot) => {
                                 const base = item.basePrice ?? 0;
                                 const price = getEffectivePriceForLot(lot, base, lotColorSettings);
                                 const avail = availableForLot(lot.id, item.id);
-                                const st = getLotColorStyle(lot.color);
-                                return (
-                                  <option key={lot.id} value={lot.id} disabled={avail <= 0 && lot.id !== item.lotId} style={{ backgroundColor: st.bg, color: st.text }}>
-                                    {lot.label} — {price !== base ? `${formatCurrency(base)} → ${formatCurrency(price)}` : formatCurrency(base)} · disponible: {avail}
-                                  </option>
-                                );
+                                return {
+                                  id: lot.id,
+                                  label: lot.label,
+                                  color: lot.color,
+                                  available: avail,
+                                  disabled: avail <= 0 && lot.id !== item.lotId,
+                                  priceText: price !== base ? `${formatCurrency(base)} → ${formatCurrency(price)}` : formatCurrency(base),
+                                };
                               })}
-                            </select>
+                            />
                           </div>
                         )}
                         {selectedLot && (
@@ -346,16 +347,12 @@ export const ReservationForm: React.FC<ReservationFormProps> = ({ onAdd, invento
                                 <p className="text-[10px] text-slate-400 font-bold uppercase mb-1 text-center">
                                   Cant. <span className="text-slate-300 normal-case">(en ese lote: {maxQty})</span>
                                 </p>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max={Math.max(1, maxQty)}
-                                  className="w-16 px-2 py-1 border border-slate-200 rounded-md text-xs font-bold text-center"
+                                <QtyStepper
+                                  size="sm"
                                   value={item.quantity}
-                                  onChange={(e) => {
-                                    const val = Math.max(1, Math.min(Math.max(1, maxQty), parseInt(e.target.value) || 1));
-                                    updateItem(item.id, { quantity: val });
-                                  }}
+                                  min={1}
+                                  max={Math.max(1, maxQty)}
+                                  onChange={(n) => updateItem(item.id, { quantity: n })}
                                 />
                               </div>
                             </div>

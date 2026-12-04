@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { InventoryItem, Lot, LotColorSettings, Reservation } from '../types';
-import { formatCurrency, formatDate, calculateDaysPassed, getStockForCode, getReservedForCode, getLotColorStyle, getLotStage, getStageInfo, getEffectivePriceForLot } from '../utils';
+import { formatCurrency, formatDate, calculateDaysPassed, getStockForCode, getReservedForCode, getLotColorStyle, getLotStage, getStageInfo, getEffectivePriceForLot, normalizeText } from '../utils';
 
 interface InventoryCatalogTableProps {
   items: InventoryItem[];
@@ -28,18 +28,18 @@ const nextSort = (cur: SortState | null, key: string): SortState | null =>
 
 const SortTh: React.FC<{
   label: string; k: string; sort: SortState | null; onSort: (k: string) => void;
-  align?: 'left' | 'right'; className?: string;
-}> = ({ label, k, sort, onSort, align = 'left', className = '' }) => {
+  align?: 'left' | 'right'; className?: string; short?: string;
+}> = ({ label, k, sort, onSort, align = 'left', className = '', short }) => {
   const active = sort?.key === k;
   return (
     <th className={`${align === 'right' ? 'text-right' : 'text-left'} ${className}`} aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
         onClick={() => onSort(k)}
-        className={`inline-flex items-center gap-1 uppercase tracking-widest font-black hover:text-slate-600 transition ${active ? 'text-[#1a8a72]' : ''}`}
+        className={`inline-flex items-center gap-0.5 sm:gap-1 uppercase tracking-wide sm:tracking-widest font-black hover:text-slate-600 transition ${active ? 'text-[#1a8a72]' : ''}`}
         title="Pulsa para ordenar"
       >
-        {label}
+        {short ? (<><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></>) : label}
         <span className={`text-[8px] leading-none ${active ? '' : 'opacity-40'}`}>{active ? (sort!.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
       </button>
     </th>
@@ -67,15 +67,15 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
   );
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeText(search.trim());
     const priceQ = parsePriceQuery(search);
     let list = sortedItems;
     if (q) {
       list = list.filter(
         (i) =>
-          i.code.toLowerCase().includes(q) ||
-          i.name.toLowerCase().includes(q) ||
-          (i.category || '').toLowerCase().includes(q) ||
+          normalizeText(i.code).includes(q) ||
+          normalizeText(i.name).includes(q) ||
+          normalizeText(i.category || '').includes(q) ||
           (priceQ !== null && samePrice(i.basePrice, priceQ))
       );
     }
@@ -109,13 +109,13 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
   const selectedGroup = lotGroups.find((g) => g.label === openLabel) || null;
   const selectedRows = useMemo(() => {
     if (!selectedGroup) return [];
-    const q = lotSearch.trim().toLowerCase();
+    const q = normalizeText(lotSearch.trim());
     const priceQ = parsePriceQuery(lotSearch);
     const rows = selectedGroup.lots
       .filter((l) => l.quantityRemaining > 0)
       .map((l) => ({ lot: l, item: items.find((i) => i.code === l.code) }))
       .map((r) => ({ ...r, today: r.item ? getEffectivePriceForLot(r.lot, r.item.basePrice, lotColorSettings) : 0 }))
-      .filter((r) => !q || r.lot.code.toLowerCase().includes(q) || (r.item?.name || '').toLowerCase().includes(q) ||
+      .filter((r) => !q || normalizeText(r.lot.code).includes(q) || normalizeText(r.item?.name || '').includes(q) ||
         (priceQ !== null && !!r.item && (samePrice(r.today, priceQ) || samePrice(r.item.basePrice, priceQ))));
     const byName = (a: typeof rows[number], b: typeof rows[number]) =>
       naturalCompare(a.item?.name || a.lot.code, b.item?.name || b.lot.code) || (a.item?.basePrice || 0) - (b.item?.basePrice || 0);
@@ -192,22 +192,22 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
               value={lotSearch} onChange={(e) => setLotSearch(e.target.value)}
             />
             <div className="overflow-x-auto -mx-5">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm table-fixed sm:table-auto">
                 <thead>
                   <tr className="text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
-                    <SortTh label="Código" k="code" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="px-5 py-2" />
-                    <SortTh label="Nombre" k="name" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="px-2 py-2" />
-                    <SortTh label="Precio hoy" k="price" align="right" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="px-2 py-2" />
-                    <SortTh label="En este lote" k="qty" align="right" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="px-5 py-2" />
+                    <SortTh label="Código" k="code" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="pl-3 pr-1 sm:px-5 py-2 w-[27%] sm:w-auto" />
+                    <SortTh label="Nombre" k="name" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="px-1 sm:px-2 py-2 w-[33%] sm:w-auto" />
+                    <SortTh label="Precio hoy" short="Precio" k="price" align="right" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="px-1 sm:px-2 py-2 w-[20%] sm:w-auto" />
+                    <SortTh label="En este lote" short="Lote" k="qty" align="right" sort={lotSort} onSort={(k) => setLotSort((c) => nextSort(c, k))} className="pl-1 pr-3 sm:px-5 py-2 w-[20%] sm:w-auto" />
                   </tr>
                 </thead>
                 <tbody>
                   {selectedRows.map(({ lot, item }) => (
                     <tr key={lot.id} className="border-b border-slate-50">
-                      <td className="px-5 py-2.5"><span className="bg-slate-100 text-slate-500 text-[10px] font-black px-2 py-0.5 rounded border border-slate-200">{lot.code}</span></td>
-                      <td className="px-2 py-2.5 text-slate-700">{item?.name || '—'}</td>
-                      <td className="px-2 py-2.5 text-right text-[#1a8a72]">{item ? formatCurrency(getEffectivePriceForLot(lot, item.basePrice, lotColorSettings)) : '—'}</td>
-                      <td className="px-5 py-2.5 text-right"><span className="font-black text-[#1a8a72]">{lot.quantityRemaining}</span><span className="text-slate-400"> / {lot.quantityIn}</span></td>
+                      <td className="pl-3 pr-1 sm:px-5 py-2.5 align-top"><span className="inline-block max-w-full break-all bg-slate-100 text-slate-500 text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded border border-slate-200">{lot.code}</span></td>
+                      <td className="px-1 sm:px-2 py-2.5 text-slate-700 text-xs sm:text-sm break-words">{item?.name || '—'}</td>
+                      <td className="px-1 sm:px-2 py-2.5 text-right text-[#1a8a72] text-xs sm:text-sm">{item ? formatCurrency(getEffectivePriceForLot(lot, item.basePrice, lotColorSettings)) : '—'}</td>
+                      <td className="pl-1 pr-3 sm:px-5 py-2.5 text-right text-xs sm:text-sm"><span className="font-black text-[#1a8a72]">{lot.quantityRemaining}</span><span className="text-slate-400"> / {lot.quantityIn}</span></td>
                     </tr>
                   ))}
                 </tbody>
@@ -234,7 +234,7 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
         </svg>
         <input
           type="text"
-          placeholder="Buscar por código, nombre, categoría o precio (ej. 40)..."
+          placeholder="Buscar código, nombre o precio..."
           className="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-lg text-sm font-bold focus:ring-2 focus:ring-[#2bb297]"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -247,14 +247,14 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
         </p>
       ) : (
         <div className="overflow-x-auto -mx-5">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm table-fixed sm:table-auto">
             <thead>
               <tr className="text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
-                <SortTh label="Código" k="code" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-5 py-2" />
-                <SortTh label="Nombre" k="name" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-2 py-2" />
+                <SortTh label="Código" k="code" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="pl-3 pr-1 sm:px-5 py-2 w-[27%] sm:w-auto" />
+                <SortTh label="Nombre" k="name" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-1 sm:px-2 py-2 w-[31%] sm:w-auto" />
                 <SortTh label="Categoría" k="category" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-2 py-2 hidden sm:table-cell" />
-                <SortTh label="Precio" k="price" align="right" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-2 py-2" />
-                <SortTh label="Disponible" k="stock" align="right" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-5 py-2" />
+                <SortTh label="Precio" k="price" align="right" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="px-1 sm:px-2 py-2 w-[21%] sm:w-auto" />
+                <SortTh label="Disponible" short="Disp." k="stock" align="right" sort={sort} onSort={(k) => setSort((c) => nextSort(c, k))} className="pl-1 pr-3 sm:px-5 py-2 w-[21%] sm:w-auto" />
               </tr>
             </thead>
             <tbody>
@@ -263,13 +263,13 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
                 const reserved = getReservedForCode(item.code, reservations);
                 return (
                   <tr key={item.id} className="border-b border-slate-50 hover:bg-slate-50 transition">
-                    <td className="px-5 py-2.5">
-                      <span className="bg-slate-100 text-slate-500 text-[10px] font-black px-2 py-0.5 rounded border border-slate-200">{item.code}</span>
+                    <td className="pl-3 pr-1 sm:px-5 py-2.5 align-top">
+                      <span className="inline-block max-w-full break-all bg-slate-100 text-slate-500 text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded border border-slate-200">{item.code}</span>
                     </td>
-                    <td className="px-2 py-2.5 font-bold text-slate-700">{item.name}</td>
+                    <td className="px-1 sm:px-2 py-2.5 font-bold text-slate-700 text-xs sm:text-sm break-words">{item.name}</td>
                     <td className="px-2 py-2.5 hidden sm:table-cell text-[10px] text-slate-400 font-bold uppercase">{item.category || '—'}</td>
-                    <td className="px-2 py-2.5 text-right font-bold text-[#1a8a72]">{formatCurrency(item.basePrice)}</td>
-                    <td className="px-5 py-2.5 text-right">
+                    <td className="px-1 sm:px-2 py-2.5 text-right font-bold text-[#1a8a72] text-xs sm:text-sm">{formatCurrency(item.basePrice)}</td>
+                    <td className="pl-1 pr-3 sm:px-5 py-2.5 text-right">
                       <span className={`font-black ${stock > 0 ? 'text-[#1a8a72]' : 'text-slate-300'}`}>{stock}</span>
                       {reserved > 0 && (
                         <span className="block text-[9px] text-[#c9a876] font-bold">{reserved} apartada(s)</span>

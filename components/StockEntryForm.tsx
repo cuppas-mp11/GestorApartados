@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { QtyStepper } from './QtyStepper';
 import { InventoryItem, Lot, LotColorSettings } from '../types';
 import {
   generateId, parseLocalDateInput, formatCurrency, getLocalDateStr,
@@ -121,13 +122,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="number"
-                    min="1"
-                    className="w-20 px-2 py-2 border border-slate-200 rounded-lg text-sm font-bold text-center"
-                    value={row.quantity}
-                    onChange={(e) => updateRow(row.id, { quantity: Math.max(1, parseInt(e.target.value) || 1) })}
-                  />
+                  <QtyStepper size="sm" value={row.quantity} min={1} onChange={(n) => updateRow(row.id, { quantity: n })} />
                   {(() => { const sel = inventory.find((i) => i.id === row.code); return sel && isNoColorItem(sel) ? (
                     <span className="text-[10px] text-slate-400 whitespace-nowrap" title="Oferta, Pieza verano y Joyas no llevan color ni descuento">sin color</span>
                   ) : null; })()}

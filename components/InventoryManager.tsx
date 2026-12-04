@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { confirmDialog } from './ConfirmDialog';
 import { InventoryItem, Lot, Reservation, UserRole } from '../types';
-import { generateId, formatCurrency, formatDate, getStockForCode, getReservedForCode } from '../utils';
+import { generateId, formatCurrency, formatDate, getStockForCode, getReservedForCode, normalizeText } from '../utils';
 import * as XLSX from 'xlsx';
 
 interface InventoryManagerProps {
@@ -225,8 +225,8 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
               [...items]
                 .sort((a, b) => a.code.localeCompare(b.code, 'es', { numeric: true }))
                 .filter((i) => {
-                  const q = listSearch.trim().toLowerCase();
-                  return !q || i.code.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || (i.category || '').toLowerCase().includes(q);
+                  const q = normalizeText(listSearch.trim());
+                  return !q || normalizeText(i.code).includes(q) || normalizeText(i.name).includes(q) || normalizeText(i.category || '').includes(q);
                 })
                 .map(item => (
                 <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-slate-50 transition-colors">

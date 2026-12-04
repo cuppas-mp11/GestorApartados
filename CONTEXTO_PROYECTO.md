@@ -134,3 +134,12 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - ✅ **Entorno de pruebas (dic 2026)**: la usuaria ya tiene datos reales, así que las pruebas se hacen en una COPIA con su propio Firebase y su propio proyecto en Vercel (`GUIA_AMBIENTE_PRUEBAS.md`). Nace vacía; se llena con la carga inicial de Excel. Franja amarilla "ENTORNO DE PRUEBAS" (`components/EnvBanner.tsx`) que aparece solo si existe la variable `VITE_ENV_LABEL` (nunca se pone en el sistema real). Se agregó `vite-env.d.ts`. Sin reglas nuevas.
 
 - ✅ **Orden por columnas y búsqueda por precio (dic 2026)**: en `InventoryCatalogTable` (Catálogo completo y Buscar por lote) cada título de columna se puede pulsar: ▲ menor a mayor → ▼ mayor a menor → orden normal. El orden normal por código ahora es "natural" (A1, A2, A10, A100). El buscador acepta precios (40, 40.00, Q40) y compara el precio exacto, además del texto en código/nombre/categoría; en un lote también compara el precio de hoy del lote. Probado con Playwright. Sin reglas nuevas.
+
+## v27 – Ajustes para celular
+- Inicio: accesos rápidos en orden Venta nueva, Cerrar el día, Ventas, Apartados…
+- Selector de lote propio (LotPicker) con los colores de cada lote (el selector nativo del celular no los muestra).
+- Búsquedas ignoran tildes (normalizeText en utils.ts).
+- Clientes: botón "Agregar clienta" (nombre + teléfono de 8 dígitos) sin necesidad de apartado.
+- Inventario cabe en el ancho del celular sin scroll horizontal (columnas con encabezados cortos en móvil).
+- Cantidad en ventas/apartados: QtyStepper (se selecciona al tocar, botones − y +, tope por stock).
+- Icono de la app: public/icon-*.png, apple-touch-icon.png y manifest.webmanifest (fondo verde #2bb297, logo negro). Para verlo hay que borrar y volver a agregar el acceso directo en el celular.

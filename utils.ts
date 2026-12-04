@@ -686,3 +686,7 @@ export const getCashStatus = (closing: Pick<DailyClosing, 'difference'>): { labe
   if (Math.abs(d) < 0.01) return { label: 'Cuadra ✓', ok: true };
   return { label: d > 0 ? `Sobran ${formatCurrency(d)}` : `Faltan ${formatCurrency(Math.abs(d))}`, ok: false };
 };
+
+// Para buscar sin importar mayúsculas ni tildes: "calzon" encuentra "Calzón", "ano" encuentra "año".
+export const normalizeText = (s: string): string =>
+  (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Customer } from '../types';
-import { formatCurrency, getCustomersWithCredit, getCustomerCredit } from '../utils';
+import { formatCurrency, getCustomersWithCredit, getCustomerCredit, normalizeText } from '../utils';
 
 interface CreditCustomerPickerProps {
   customers: Customer[];
@@ -15,7 +15,7 @@ export const CreditCustomerPicker: React.FC<CreditCustomerPickerProps> = ({ cust
   const [search, setSearch] = useState('');
   const withCredit = getCustomersWithCredit(customers);
   const filtered = withCredit.filter(
-    (c) => c.name.toLowerCase().includes(search.toLowerCase()) || c.code.toLowerCase().includes(search.toLowerCase())
+    (c) => normalizeText(c.name).includes(normalizeText(search)) || normalizeText(c.code).includes(normalizeText(search))
   );
 
   return (

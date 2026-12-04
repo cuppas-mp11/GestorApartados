@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { confirmDialog } from './ConfirmDialog';
 import { InventoryItem, Lot, Customer, Sale, SaleItem, SalePayment, PaymentMethod, LotColorSettings, LotStage } from '../types';
 import { GarmentPicker } from './GarmentPicker';
+import { LotPicker } from './LotPicker';
+import { QtyStepper } from './QtyStepper';
 import { generateId, formatCurrency, getStockForCode, paymentMethodLabel, amountsMatch, PAYMENT_METHODS, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle } from '../utils';
 import { CreditCustomerPicker } from './CreditCustomerPicker';
 
@@ -13,6 +15,8 @@ interface QuickSaleFormProps {
   lots: Lot[];
   customers: Customer[];
   lotColorSettings: LotColorSettings;
+  // 'card' = se ve como tarjeta de Accesos rápidos (pantalla de Inicio); 'button' = botón normal (sección Ventas)
+  variant?: 'button' | 'card';
 }
 
 const QUICK_METHODS: { value: PaymentMethod; short: string }[] = [
@@ -57,7 +61,7 @@ interface RowComputed {
   ready: boolean;
 }
 
-export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, lots, customers, lotColorSettings }) => {
+export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, lots, customers, lotColorSettings, variant = 'button' }) => {
   // La ventana de "Venta Nueva" se abre bajo demanda — así la vendedora ve
   // primero un botón llamativo en vez del formulario completo, y la ventana
   // se queda abierta tras cada "Guardar" para seguir registrando sin reabrirla.
@@ -327,6 +331,25 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     resetPaymentUi();
   };
 
+  if (!isOpen && variant === 'card') {
+    return (
+      <button
+        onClick={() => setIsOpen(true)}
+        className="relative bg-[#2bb297] hover:bg-[#1a8a72] p-5 rounded-2xl text-left transition shadow-sm"
+      >
+        <div className="bg-white/20 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+          <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+          </svg>
+        </div>
+        <p className="font-black text-white">Venta nueva</p>
+        <p className="text-xs text-white/80 font-bold mt-1">
+          {hasPending ? (pendingCount > 0 ? `${pendingCount} pendiente${pendingCount === 1 ? '' : 's'}` : 'Hay una venta pendiente') : 'Registrar una venta'}
+        </p>
+      </button>
+    );
+  }
+
   if (!isOpen) {
     return (
       <button
@@ -408,29 +431,26 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                               <label className="block text-[9px] font-black text-[#1a8a72] uppercase mb-1">
                                 Lote / etiqueta de la prenda <span className="normal-case text-slate-400">— según lo que diga la etiqueta física</span>
                               </label>
-                              <select
-                                className="w-full px-3 py-2.5 border-2 border-[#2bb297]/40 rounded-lg text-sm font-bold focus:ring-2 focus:ring-[#2bb297]"
+                              <LotPicker
                                 value={row.lotId}
-                                onChange={(e) => updateRow(row.id, { lotId: e.target.value })}
-                              >
-                                <option value="">-- Elegir lote --</option>
-                                {c.lotsForRow.map((lot) => {
+                                onChange={(id) => updateRow(row.id, { lotId: id })}
+                                options={c.lotsForRow.map((lot) => {
                                   const price = getEffectivePriceForLot(lot, row.basePrice, lotColorSettings);
                                   const stage = lot.color ? getLotStage(lot.entryDate, lotColorSettings) : null;
                                   const info = stage ? getStageInfo(stage, lotColorSettings) : null;
                                   const avail = availableForLot(lot.id, row.id);
-                                  const priceLabel = price !== row.basePrice
-                                    ? `${formatCurrency(row.basePrice)} → ${formatCurrency(price)}${info ? ` (${info.label})` : ''}`
-                                    : formatCurrency(row.basePrice);
-                                  const disabledOpt = avail <= 0 && lot.id !== row.lotId;
-                                  const optStyle = getLotColorStyle(lot.color);
-                                  return (
-                                    <option key={lot.id} value={lot.id} disabled={disabledOpt} style={{ backgroundColor: optStyle.bg, color: optStyle.text }}>
-                                      {lot.label} — {priceLabel} · disponible: {avail}
-                                    </option>
-                                  );
+                                  return {
+                                    id: lot.id,
+                                    label: lot.label,
+                                    color: lot.color,
+                                    available: avail,
+                                    disabled: avail <= 0 && lot.id !== row.lotId,
+                                    priceText: price !== row.basePrice
+                                      ? `${formatCurrency(row.basePrice)} → ${formatCurrency(price)}${info ? ` (${info.label})` : ''}`
+                                      : formatCurrency(row.basePrice),
+                                  };
                                 })}
-                              </select>
+                              />
                               {c.selectedLot && (() => {
                                 const badgeStyle = getLotColorStyle(c.selectedLot.color);
                                 return (
@@ -470,14 +490,12 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                             <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">
                               Cant. {row.lotId && <span className="text-slate-300 normal-case">(stock de ese lote: {c.available})</span>}
                             </label>
-                            <input
-                              type="number"
-                              min="1"
+                            <QtyStepper
+                              value={row.quantity}
+                              min={1}
                               max={Math.max(1, c.available)}
                               disabled={!row.lotId}
-                              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm font-bold text-center disabled:opacity-50"
-                              value={row.quantity}
-                              onChange={(e) => updateRow(row.id, { quantity: Math.max(1, Math.min(Math.max(1, c.available), parseInt(e.target.value) || 1)) })}
+                              onChange={(n) => updateRow(row.id, { quantity: n })}
                             />
                           </div>
                           <div>

@@ -99,8 +99,7 @@ import {
   normalizeSale,
   getLocalDateStr,
   isSameLocalDay,
-  DEFAULT_LOT_COLOR_SETTINGS,
-} from './utils';
+  DEFAULT_LOT_COLOR_SETTINGS, normalizeText } from './utils';
 
 const RESERVATIONS_COLLECTION = 'reservations';
 const INVENTORY_COLLECTION = 'inventory';
@@ -472,7 +471,7 @@ const App: React.FC = () => {
   const addReservation = async (reservation: Reservation) => {
     const trimmedName = reservation.customerName.trim();
     const existing = customers.find(
-      (c) => c.name.trim().toLowerCase() === trimmedName.toLowerCase()
+      (c) => normalizeText(c.name.trim()) === normalizeText(trimmedName)
     );
 
     let customerCode: string;
@@ -519,6 +518,15 @@ const App: React.FC = () => {
       customerCode,
       stockAllocations,
     });
+  };
+
+  // Agrega una clienta desde la Libreta (sin apartado). Pide lo mismo que apartados: nombre y teléfono de 8 dígitos.
+  const addCustomer = async (name: string, phone: string): Promise<void> => {
+    const trimmed = name.trim();
+    const dupName = customers.find((c) => normalizeText(c.name.trim()) === normalizeText(trimmed));
+    if (dupName) throw new Error(`Ya existe una clienta llamada "${dupName.name}" (${dupName.code}).`);
+    const newCustomer: Customer = { id: generateId(), code: getNextCustomerCode(customers), name: trimmed, phone };
+    await setDoc(doc(db, CUSTOMERS_COLLECTION, newCustomer.id), newCustomer);
   };
 
   const updateCustomer = async (id: string, updates: { name?: string; phone?: string }) => {
@@ -1684,6 +1692,22 @@ const App: React.FC = () => {
               <ReservationAlerts reservations={reservations} pendingLabels={pendingLabelsCount} onGoApartados={() => setPage('apartados')} onGoInventario={() => setPage('inventario')} />
               <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-3">Accesos rápidos</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <QuickSaleForm variant="card" onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
+                <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} aliases={aliases} onSend={sendDailyClosing} />
+
+                <button
+                  onClick={() => setPage('ventas')}
+                  className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
+                >
+                  <div className="bg-[#c9a876]/15 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+                    <svg className="w-5 h-5 text-[#8a6a3f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h5M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z" />
+                    </svg>
+                  </div>
+                  <p className="font-black text-slate-800">Ventas</p>
+                  <p className="text-xs text-slate-400 font-bold mt-1">{salesToday.length} hoy</p>
+                </button>
+
                 <button
                   onClick={() => setPage('apartados')}
                   className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
@@ -1698,19 +1722,6 @@ const App: React.FC = () => {
                   {overdueCount > 0 && (
                     <span className="absolute top-4 right-4 bg-[#8c3a4b] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{overdueCount}</span>
                   )}
-                </button>
-
-                <button
-                  onClick={() => setPage('ventas')}
-                  className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
-                >
-                  <div className="bg-[#c9a876]/15 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
-                    <svg className="w-5 h-5 text-[#8a6a3f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h5M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z" />
-                    </svg>
-                  </div>
-                  <p className="font-black text-slate-800">Ventas</p>
-                  <p className="text-xs text-slate-400 font-bold mt-1">{salesToday.length} hoy</p>
                 </button>
 
                 <button
@@ -1932,6 +1943,7 @@ const App: React.FC = () => {
                 customers={customers}
                 creditLedger={creditLedger}
                 role={role}
+                onAdd={addCustomer}
                 onUpdate={updateCustomer}
                 onDelete={deleteCustomer}
                 onAdjustCredit={adjustCustomerCredit}

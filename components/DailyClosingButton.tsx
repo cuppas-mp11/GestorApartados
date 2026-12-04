@@ -11,11 +11,13 @@ interface DailyClosingButtonProps {
   reservations: Reservation[];
   aliases: Record<string, string>;
   onSend: (input: { openingCash: number; countedCash: number; sentToAdmin: number; note: string }) => Promise<DailyClosing>;
+  // 'card' = tarjeta de Accesos rápidos (Inicio); 'button' = botón normal (sección Ventas)
+  variant?: 'button' | 'card';
 }
 
 // Botón "Cerrar el día": la vendedora cuenta el efectivo de la caja, el sistema
 // lo compara con lo que él calcula y envía el cierre a la administradora.
-export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, closings, purchases, reservations, aliases, onSend }) => {
+export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, closings, purchases, reservations, aliases, onSend, variant = 'button' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [counted, setCounted] = useState('');
   const [opening, setOpening] = useState('');
@@ -119,6 +121,20 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
 
   return (
     <>
+      {variant === 'card' ? (
+        <button
+          onClick={open}
+          className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
+        >
+          <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+            <svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <p className="font-black text-slate-800">Cerrar el día</p>
+          <p className="text-xs text-slate-400 font-bold mt-1">{existing ? `Enviado ${closedTime}` : 'Contar la caja y enviar'}</p>
+        </button>
+      ) : (
       <button
         onClick={open}
         className={`inline-flex font-black px-6 py-4 rounded-2xl transition text-sm items-center justify-center gap-2 shadow-sm uppercase tracking-wide border-2 ${
@@ -132,6 +148,7 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
         </svg>
         {existing ? `Cierre enviado ${closedTime}` : 'Cerrar el día'}
       </button>
+      )}
 
       {isOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
