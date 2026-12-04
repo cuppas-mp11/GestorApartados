@@ -1696,69 +1696,69 @@ const App: React.FC = () => {
             <div>
               <ReservationAlerts reservations={reservations} pendingLabels={pendingLabelsCount} onGoApartados={() => setPage('apartados')} onGoInventario={() => setPage('inventario')} />
               <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-3">Accesos rápidos</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
                 <QuickSaleForm variant="card" onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
                 <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} aliases={aliases} onSend={sendDailyClosing} />
 
                 <button
                   onClick={() => setPage('ventas')}
-                  className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
                 >
-                  <div className="bg-[#c9a876]/15 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+                  <div className="bg-[#c9a876]/15 w-10 h-10 rounded-xl flex items-center justify-center">
                     <svg className="w-5 h-5 text-[#8a6a3f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h5M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z" />
                     </svg>
                   </div>
-                  <p className="font-black text-slate-800">Ventas</p>
-                  <p className="text-xs text-slate-400 font-bold mt-1">{salesToday.length} hoy</p>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Ventas</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">{salesToday.length} hoy</p>
                 </button>
 
                 <button
                   onClick={() => setPage('apartados')}
-                  className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
                 >
-                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center">
                     <svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
                     </svg>
                   </div>
-                  <p className="font-black text-slate-800">Apartados</p>
-                  <p className="text-xs text-slate-400 font-bold mt-1">{activeReservationsCount} activo(s)</p>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Apartados</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">{activeReservationsCount} activo{activeReservationsCount === 1 ? '' : 's'}</p>
                   {overdueCount > 0 && (
-                    <span className="absolute top-4 right-4 bg-[#8c3a4b] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{overdueCount}</span>
+                    <span className="absolute top-2 right-2 bg-[#8c3a4b] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{overdueCount}</span>
                   )}
                 </button>
 
                 <button
                   onClick={() => setPage('inventario')}
-                  className="relative bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
                 >
-                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center">
                     <svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                     </svg>
                   </div>
-                  <p className="font-black text-slate-800">Inventario</p>
-                  <p className="text-xs text-slate-400 font-bold mt-1">{inventory.length} prenda(s) en catálogo</p>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Inventario</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">{inventory.length} prendas</p>
                   {role === 'admin' && flaggedLotsCount > 0 && (
-                    <span className="absolute top-4 right-4 bg-[#8c3a4b] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{flaggedLotsCount}</span>
+                    <span className="absolute top-2 right-2 bg-[#8c3a4b] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{flaggedLotsCount}</span>
                   )}
                   {role !== 'admin' && pendingLotsCount > 0 && (
-                    <span className="absolute top-4 right-4 bg-[#c9a876] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{pendingLotsCount}</span>
+                    <span className="absolute top-2 right-2 bg-[#c9a876] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{pendingLotsCount}</span>
                   )}
                 </button>
 
                 <button
                   onClick={() => setPage('clientes')}
-                  className="bg-white p-5 rounded-2xl border border-slate-200 text-left hover:shadow-md hover:border-[#2bb297]/40 transition"
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
                 >
-                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center">
                     <svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a4 4 0 10-4-4" />
                     </svg>
                   </div>
-                  <p className="font-black text-slate-800">Clientes</p>
-                  <p className="text-xs text-slate-400 font-bold mt-1">{customers.length} registrado(s)</p>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Clientes</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">{customers.length} registrada{customers.length === 1 ? '' : 's'}</p>
                 </button>
               </div>
 

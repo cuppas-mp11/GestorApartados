@@ -335,16 +335,16 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="relative bg-[#2bb297] hover:bg-[#1a8a72] p-5 rounded-2xl text-left transition shadow-sm"
+        className="relative bg-[#2bb297] hover:bg-[#1a8a72] px-2 py-3 rounded-2xl transition shadow-sm flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
       >
-        <div className="bg-white/20 w-10 h-10 rounded-xl flex items-center justify-center mb-3">
+        <div className="bg-white/20 w-10 h-10 rounded-xl flex items-center justify-center">
           <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
           </svg>
         </div>
-        <p className="font-black text-white">Venta nueva</p>
-        <p className="text-xs text-white/80 font-bold mt-1">
-          {hasPending ? (pendingCount > 0 ? `${pendingCount} pendiente${pendingCount === 1 ? '' : 's'}` : 'Hay una venta pendiente') : 'Registrar una venta'}
+        <p className="font-black text-white text-[13px] leading-tight mt-1">Venta nueva</p>
+        <p className="text-[11px] text-white/80 font-bold leading-tight">
+          {hasPending ? (pendingCount > 0 ? `${pendingCount} pendiente${pendingCount === 1 ? '' : 's'}` : 'Hay una venta pendiente') : 'Registrar'}
         </p>
       </button>
     );

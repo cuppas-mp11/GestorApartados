@@ -151,3 +151,4 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - App instalada: theme_color negro (barra superior/inferior); iconos "any" con M transparente (sin cuadro en la pantalla de carga); iconos maskable conservan fondo verde.
 - v29: en Saldos pendientes el lote se muestra con su color (igual que en Apartados).
 - v30: en el sitio de pruebas (VITE_ENV_LABEL) la app instalada se llama 'DV PRUEBAS' y tiene ícono amarillo (archivos en public-pruebas/, aplicados en vite.config.ts al compilar).
+- v31: accesos rápidos de Inicio como mosaicos (2 por fila en celular, 3 en tablet, 6 en pantalla grande).
