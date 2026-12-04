@@ -225,7 +225,7 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
       {tabs}
       <div className="flex items-center justify-between mb-3">
         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Catálogo completo</p>
-        <span className="text-[10px] font-bold text-slate-400">{filteredItems.length} de {items.length} prenda(s)</span>
+        <span className="text-xs font-bold text-slate-400"><span className="font-black text-slate-800 text-sm">{filteredItems.length}</span> de {items.length} prenda(s)</span>
       </div>
 
       <div className="relative mb-3">
@@ -235,10 +235,15 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
         <input
           type="text"
           placeholder="Buscar código, nombre o precio..."
-          className="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-lg text-sm font-bold focus:ring-2 focus:ring-[#2bb297]"
+          className="w-full pl-9 pr-10 py-2.5 border border-slate-200 rounded-lg text-sm font-bold focus:ring-2 focus:ring-[#2bb297]"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {search && (
+          <button type="button" aria-label="Borrar búsqueda" onClick={() => setSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        )}
       </div>
 
       {filteredItems.length === 0 ? (

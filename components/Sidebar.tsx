@@ -16,6 +16,8 @@ interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
   badges?: Partial<Record<Page, number>>; // globito rojo con un número (ej. cierres sin revisar)
+  onLogout?: () => void;
+  userEmail?: string;
 }
 
 const navItems: NavItem[] = [
@@ -99,7 +101,7 @@ const adminSettingsNavItem: NavItem = {
   ),
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ page, setPage, role, isOpen, onClose, badges }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ page, setPage, role, isOpen, onClose, badges, onLogout, userEmail }) => {
   const [logoFailed, setLogoFailed] = useState(false);
 
   const handleNavigate = (p: Page) => {
@@ -171,6 +173,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ page, setPage, role, isOpen, o
             );
           })}
         </nav>
+
+        {onLogout && (
+          <div className="p-3 border-t border-slate-100">
+            {userEmail && <p className="px-3 pb-1 text-[10px] text-slate-400 font-bold truncate">{userEmail}</p>}
+            <button
+              onClick={() => { onClose(); onLogout(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              Cerrar sesión
+            </button>
+          </div>
+        )}
 
       </aside>
     </>

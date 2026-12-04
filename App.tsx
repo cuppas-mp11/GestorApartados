@@ -1644,7 +1644,7 @@ const App: React.FC = () => {
       {renewalNotice && (
         <RenewalNotice res={renewalNotice.res} renewal={renewalNotice.renewal} onLabelsDone={() => markLabelsDone(renewalNotice.res.id)} onClose={() => setRenewalNotice(null)} />
       )}
-      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
+      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
 
       <div className="flex-1 min-w-0">
         <EnvBanner />
@@ -1676,11 +1676,16 @@ const App: React.FC = () => {
               {role === 'admin' ? 'Admin' : 'Tienda'}
             </span>
             <button
-              onClick={() => signOut(auth)}
-              className="text-xs font-black text-slate-400 hover:text-slate-600 uppercase tracking-widest px-2 py-2"
-              title={user.email || ''}
+              onClick={() => setPage('inicio')}
+              aria-label="Ir al inicio"
+              title="Inicio"
+              className={`w-10 h-10 flex items-center justify-center rounded-full border transition ${
+                page === 'inicio' ? 'bg-[#2bb297]/10 border-[#2bb297]/30 text-[#1a8a72]' : 'border-slate-200 text-slate-500 hover:bg-slate-50'
+              }`}
             >
-              Cerrar sesión
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
             </button>
           </div>
         </header>

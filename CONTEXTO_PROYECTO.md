@@ -143,3 +143,9 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Inventario cabe en el ancho del celular sin scroll horizontal (columnas con encabezados cortos en móvil).
 - Cantidad en ventas/apartados: QtyStepper (se selecciona al tocar, botones − y +, tope por stock).
 - Icono de la app: public/icon-*.png, apple-touch-icon.png y manifest.webmanifest (fondo verde #2bb297, logo negro). Para verlo hay que borrar y volver a agregar el acceso directo en el celular.
+
+## v28
+- Buscador del inventario: botón X para borrar; contador "N de M prendas" con N en negrilla.
+- Saldos pendientes (Clientes): cada clienta se despliega y muestra sus apartados (prendas, lote, total, abonado, debe).
+- Encabezado: botón de casa (Inicio) siempre visible junto a la insignia Tienda/Admin; "Cerrar sesión" pasó al final del menú lateral.
+- App instalada: theme_color negro (barra superior/inferior); iconos "any" con M transparente (sin cuadro en la pantalla de carga); iconos maskable conservan fondo verde.
