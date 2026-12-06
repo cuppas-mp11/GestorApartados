@@ -165,3 +165,8 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - En Devoluciones, botón "Prenda dañada": sin clienta ni saldo; elige prenda, lote, cantidad (tope = lo que queda en el lote) y qué tiene dañada. Al reportar SALE del stock de su lote (quantityRemaining baja) y queda PENDING_REVIEW (ReturnRecord.kind = 'DAMAGE').
 - Administradora: volver a su lote (suma de nuevo; sirve también para dejarla a la venta con "descuento adicional"), lote nuevo o desechar. Si desecha, Finanzas muestra "Pérdida por prendas dañadas" (costo por prenda + costos unitarios).
 - Devoluciones de clienta piden "¿Quién autorizó?" (authorizedBy).
+
+## v34
+- Devolución de una prenda sin lotes (agotada, de antes de los colores): se ofrece "ANTERIOR" y al registrar se crea un lote ANTERIOR vacío (quantityIn 0) al que puede volver si se reingresa.
+- Prenda dañada: solo se ofrecen prendas/lotes con unidades en el estante.
+- Inicio: mosaico "Devoluciones" (con globito de pendientes para admin); resumen de apartados (Stats) compacto en una línea.

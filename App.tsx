@@ -109,6 +109,7 @@ const LOTS_COLLECTION = 'lots';
 const SALES_COLLECTION = 'sales';
 const CREDIT_LEDGER_COLLECTION = 'creditLedger';
 const RETURNS_COLLECTION = 'returns';
+const LEGACY_LOT_PREFIX = '__legacy__';
 const DAILY_CLOSINGS_COLLECTION = 'dailyClosings';
 const CASH_PURCHASES_COLLECTION = 'cashPurchases';
 const LOT_COLOR_SETTINGS_COLLECTION = 'lotColorSettings';
@@ -142,6 +143,7 @@ const App: React.FC = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [creditLedger, setCreditLedger] = useState<CreditTransaction[]>([]);
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  const pendingReturnsCount = returns.reduce((n, r) => n + r.items.filter((i) => i.status === 'PENDING_REVIEW').length, 0);
   const [closings, setClosings] = useState<DailyClosing[]>([]);
   const [renewalNotice, setRenewalNotice] = useState<{ res: Reservation; renewal: ReservationRenewal } | null>(null);
   const [purchases, setPurchases] = useState<CashPurchase[]>([]);
@@ -575,6 +577,19 @@ const App: React.FC = () => {
     const returnId = generateId();
     const correlative = returns.length > 0 ? Math.max(...returns.map((r) => r.correlative)) + 1 : 1;
 
+    // Prendas de antes de los colores que ya no tienen ningún lote (se agotaron): se crea
+    // un lote "ANTERIOR" vacío para que la prenda tenga a dónde volver si se reingresa.
+    const legacyLots: Lot[] = [];
+    const finalItems = data.items.map((i) => {
+      if (!i.lotId.startsWith(LEGACY_LOT_PREFIX)) return i;
+      let lot = legacyLots.find((l) => l.code === i.code);
+      if (!lot) {
+        lot = { id: generateId(), code: i.code, label: 'ANTERIOR', entryDate: '2025-01-01T12:00:00.000Z', quantityIn: 0, quantityRemaining: 0, note: 'Creado por una devolución (la prenda ya no tenía lotes)' };
+        legacyLots.push(lot);
+      }
+      return { ...i, lotId: lot.id, lotLabel: lot.label };
+    });
+
     await runTransaction(db, async (transaction) => {
       let customer: Customer;
       if (newCustomerDoc) {
@@ -594,11 +609,12 @@ const App: React.FC = () => {
         customerCode: customer.code,
         authorizedBy: data.authorizedBy.trim(),
         reason: data.reason.trim(),
-        items: data.items.map((i) => ({ ...i, status: 'PENDING_REVIEW' as const })),
+        items: finalItems.map((i) => ({ ...i, status: 'PENDING_REVIEW' as const })),
         totalCredit,
         createdByEmail: user?.email || 'desconocido',
       };
       transaction.set(customerRef, { ...customer, creditBalance: (customer.creditBalance || 0) + totalCredit });
+      legacyLots.forEach((l) => transaction.set(doc(db, LOTS_COLLECTION, l.id), l));
       transaction.set(doc(db, RETURNS_COLLECTION, returnId), record);
       const ledgerRef = doc(db, CREDIT_LEDGER_COLLECTION, generateId());
       const ledgerEntry: CreditTransaction = {
@@ -1834,7 +1850,7 @@ const App: React.FC = () => {
       {renewalNotice && (
         <RenewalNotice res={renewalNotice.res} renewal={renewalNotice.renewal} onLabelsDone={() => markLabelsDone(renewalNotice.res.id)} onClose={() => setRenewalNotice(null)} />
       )}
-      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { devoluciones: returns.reduce((n, r) => n + r.items.filter((i) => i.status === 'PENDING_REVIEW').length, 0) } : {}), ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
+      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { devoluciones: pendingReturnsCount } : {}), ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
 
       <div className="flex-1 min-w-0">
         <EnvBanner />
@@ -1949,6 +1965,22 @@ const App: React.FC = () => {
                   </div>
                   <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Clientes</p>
                   <p className="text-[11px] text-slate-400 font-bold leading-tight">{customers.length} registrada{customers.length === 1 ? '' : 's'}</p>
+                </button>
+
+                <button
+                  onClick={() => setPage('devoluciones')}
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
+                >
+                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center">
+                    <svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h10a5 5 0 010 10H9M3 10l4-4M3 10l4 4" />
+                    </svg>
+                  </div>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Devoluciones</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">{role === 'admin' && pendingReturnsCount > 0 ? `${pendingReturnsCount} por revisar` : 'Registrar'}</p>
+                  {role === 'admin' && pendingReturnsCount > 0 && (
+                    <span className="absolute top-2 right-2 bg-[#c9a876] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{pendingReturnsCount}</span>
+                  )}
                 </button>
               </div>
 

@@ -32,6 +32,8 @@ interface DraftLine {
   credit: string; // texto, lo que pagó por cada una
 }
 
+const LEGACY_LOT_PREFIX = '__legacy__';
+
 const LotChip: React.FC<{ label: string; color?: string }> = ({ label, color }) => {
   const b = getLotColorStyle(color);
   return <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase whitespace-nowrap" style={{ backgroundColor: b.bg, color: b.text }}>{label}</span>;
@@ -73,11 +75,21 @@ export const ReturnsPanel: React.FC<Props> = ({ customers, inventory, lots, retu
   const garmentMatches = useMemo(() => {
     const q = normalizeText(garmentSearch.trim());
     if (!q) return [];
-    return inventory.filter((i) => normalizeText(i.code).includes(q) || normalizeText(i.name).includes(q)).slice(0, 6);
-  }, [garmentSearch, inventory]);
+    return inventory
+      .filter((i) => normalizeText(i.code).includes(q) || normalizeText(i.name).includes(q))
+      .filter((i) => !isDamage || lots.some((l) => l.code === i.code && l.quantityRemaining > 0))
+      .slice(0, 6);
+  }, [garmentSearch, inventory, lots, isDamage]);
 
-  const lotsFor = (code: string) =>
-    lots.filter((l) => l.code === code).sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime());
+  const lotsFor = (code: string): Lot[] => {
+    const real = lots.filter((l) => l.code === code).sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime());
+    // Una devolución puede ser de una prenda que ya no tiene lotes (se agotó): se ofrece "ANTERIOR".
+    if (real.length === 0 && !isDamage) {
+      return [{ id: LEGACY_LOT_PREFIX + code, code, label: 'ANTERIOR', entryDate: '2025-01-01T12:00:00.000Z', quantityIn: 0, quantityRemaining: 0 }];
+    }
+    // Una prenda dañada tiene que estar en el estante: solo lotes con unidades.
+    return isDamage ? real.filter((l) => l.quantityRemaining > 0) : real;
+  };
 
   const priceFor = (code: string, lotId: string): number => {
     const lot = lots.find((l) => l.id === lotId);
@@ -104,7 +116,7 @@ export const ReturnsPanel: React.FC<Props> = ({ customers, inventory, lots, retu
 
   const buildItems = () =>
     lines.map((l) => {
-      const lot = lots.find((x) => x.id === l.lotId)!;
+      const lot = lots.find((x) => x.id === l.lotId) || { id: l.lotId, label: 'ANTERIOR', color: undefined };
       return {
         id: l.key, code: l.code, name: l.name, quantity: l.quantity,
         lotId: lot.id, lotLabel: lot.label, ...(lot.color ? { lotColor: lot.color } : {}),
@@ -300,6 +312,7 @@ export const ReturnsPanel: React.FC<Props> = ({ customers, inventory, lots, retu
                     priceText: `Precio hoy ${formatCurrency(priceFor(l.code, lot.id))}`,
                     available: lot.quantityRemaining,
                   }));
+                  const emptyMsg = isDamage ? 'Esta prenda no tiene unidades en el estante, así que no se puede reportar como dañada.' : 'Esta prenda no tiene lotes registrados.';
                   return (
                     <div key={l.key} className="border border-slate-200 rounded-xl p-3 bg-slate-50/50">
                       <div className="flex items-center justify-between mb-2">
@@ -308,7 +321,7 @@ export const ReturnsPanel: React.FC<Props> = ({ customers, inventory, lots, retu
                       </div>
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{isDamage ? '¿De qué lote es?' : '¿De qué lote era?'}</p>
                       {options.length === 0 ? (
-                        <p className="text-xs text-rose-600 font-bold">Esta prenda no tiene lotes registrados.</p>
+                        <p className="text-xs text-rose-600 font-bold">{emptyMsg}</p>
                       ) : (
                         <LotPicker options={options} value={l.lotId} onChange={(id) => updateLine(l.key, { lotId: id, credit: String(priceFor(l.code, id)) })} availableLabel="en estante" />
                       )}
