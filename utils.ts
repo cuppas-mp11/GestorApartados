@@ -1,7 +1,7 @@
 import {
   CashPurchase, DailyClosing, Reservation, ReservationStatus, Lot, Sale, SaleItem, SalePayment, PaymentMethod, Customer,
   GarmentPriceEntry, Expense, ExpenseCategoryItem, ExpenseTemplate,
-  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem,
+  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord,
 } from './types';
 
 // Plazo de vencimiento centralizado (antes estaba repetido en 3 archivos distintos)
@@ -594,7 +594,7 @@ export const formatTodayLabel = (date: Date = new Date()): string => {
 
 // Totales de un día para el cierre: lo que dice el sistema (ventas completadas
 // de ese día).
-export const getDayClosingTotals = (sales: Sale[], dateStr: string) => {
+export const getDayClosingTotals = (sales: Sale[], dateStr: string, returns: ReturnRecord[] = []) => {
   const daySales = sales.filter((s) => isSameLocalDay(s.date, dateStr));
   const completed = daySales.filter((s) => (s.status as unknown as string) === 'COMPLETED');
   const byMethod: Record<string, number> = {};
@@ -609,8 +609,18 @@ export const getDayClosingTotals = (sales: Sale[], dateStr: string) => {
     discountTotal: completed.reduce((acc, s) => acc + s.items.reduce((a, it) => a + (it.discount || 0), 0), 0),
     cancelledCount: daySales.length - completed.length,
     byMethod,
+    // Devoluciones aceptadas ese día: restan de las ventas, pero no mueven la caja
+    // (se pagan con saldo a favor, no con efectivo).
+    returnsTotal: getReturnsTotalForDay(returns, dateStr),
+    returnsCount: returns.filter((r) => r.kind !== 'DAMAGE' && isSameLocalDay(r.date, dateStr)).length,
   };
 };
+
+export const getReturnsTotalForDay = (returns: ReturnRecord[], dateStr: string): number =>
+  returns.filter((r) => r.kind !== 'DAMAGE' && isSameLocalDay(r.date, dateStr)).reduce((a, r) => a + r.totalCredit, 0);
+
+export const getPendingReturnItems = (returns: ReturnRecord[]) =>
+  returns.flatMap((r) => r.items.filter((i) => i.status === 'PENDING_REVIEW').map((i) => ({ ret: r, item: i })));
 
 // ---- Caja corriente ----
 // El efectivo de la caja se lleva de un cierre al siguiente: lo que se queda en

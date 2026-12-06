@@ -15,12 +15,13 @@ interface LotPickerProps {
   value: string;
   onChange: (id: string) => void;
   accent?: boolean;
+  availableLabel?: string;
 }
 
 // Lista de lotes propia del sistema (no la del teléfono): en el celular las listas nativas
 // ignoran los colores y salen oscuras; esta se ve igual en todos los aparatos y cada lote
 // conserva su color.
-export const LotPicker: React.FC<LotPickerProps> = ({ options, value, onChange, accent = true }) => {
+export const LotPicker: React.FC<LotPickerProps> = ({ options, value, onChange, accent = true, availableLabel = 'disponible' }) => {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.id === value);
   const sel = selected ? getLotColorStyle(selected.color) : null;
@@ -60,7 +61,7 @@ export const LotPicker: React.FC<LotPickerProps> = ({ options, value, onChange, 
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="text-sm font-black uppercase tracking-wide">{isSel ? '✓ ' : ''}{o.label}</span>
-                  <span className="text-xs font-bold whitespace-nowrap">disponible: {o.available}</span>
+                  <span className="text-xs font-bold whitespace-nowrap">{availableLabel}: {o.available}</span>
                 </span>
                 <span className="block text-xs font-bold opacity-90 mt-0.5">{o.priceText}</span>
               </button>

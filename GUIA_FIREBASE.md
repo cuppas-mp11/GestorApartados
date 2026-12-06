@@ -842,3 +842,25 @@ En **Ajustes → Carga inicial de inventario**: se elige el Excel (hojas "Catál
 ## Paso 19: Prendas sin color y corrección de apartados vencidos (✅ no requiere cambios de reglas)
 
 Oferta, Pieza verano y Joyas ya no llevan color ni descuento: al registrar mercadería quedan en un lote "SIN COLOR dd/mm". Además, al liberar un apartado vencido, cada prenda pasa ahora al lote de su mismo código en la entrega más reciente.
+
+---
+
+## Paso 20: Devoluciones (⚠️ requiere agregar una regla)
+
+Para que la pantalla **Devoluciones** funcione hay que agregar una regla nueva en Firebase (en el sitio de pruebas primero y luego en el real):
+
+1. Firebase → **Firestore Database** → pestaña **Reglas**.
+2. Dentro de las reglas, junto a las demás (por ejemplo justo debajo de `match /creditLedger/{id} { ... }`), pega este bloque:
+
+```
+    match /returns/{id} {
+      allow read, create: if request.auth != null;
+      allow update: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+      allow delete: if false;
+    }
+```
+
+3. Toca **Publicar**.
+
+Qué significa: cualquier persona con sesión puede ver y registrar devoluciones, pero solo la administradora puede decidir qué pasa con la prenda (volver al inventario o desecharla). Nadie puede borrarlas.

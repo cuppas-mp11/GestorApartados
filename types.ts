@@ -280,6 +280,7 @@ export interface Sale {
 
 export type CreditTransactionType =
   | 'EARNED_EXPIRED_RESERVATION' // se generó al liberar un apartado vencido
+  | 'EARNED_RETURN'               // devolución aceptada (excepción a la política de no devoluciones)
   | 'USED_IN_SALE'                // se usó como método de pago en una venta
   | 'REFUND_CANCELLED_SALE'       // se devuelve porque se anuló una venta que lo usaba
   | 'MANUAL_ADJUSTMENT'           // admin corrige el saldo a mano
@@ -296,6 +297,7 @@ export interface CreditTransaction {
   date: string;
   reservationId?: string;
   saleId?: string;
+  returnId?: string;
   note?: string;
   createdByEmail: string;
 }
@@ -410,6 +412,7 @@ export interface DailyClosing {
   totalSold: number;
   discountTotal: number;
   cancelledCount: number; // ventas anuladas ese día
+  returnsTotal?: number; // devoluciones aceptadas ese día (saldo a favor; restan de ventas, no mueven la caja)
   byMethod: Record<string, number>; // total por método de pago (cash, card, transfer, balance, other)
   // Caja corriente: efectivo con que se abrió + efectivo cobrado desde el cierre
   // anterior = efectivo esperado. La vendedora cuenta, y lo que NO se envía a la
@@ -447,4 +450,47 @@ export interface CashPurchase {
   createdAt: string;
   voidedByEmail?: string;
   voidedAt?: string;
+}
+
+// ---- Devoluciones (excepción a la política de no devoluciones) ----
+// La clienta NO recibe efectivo: se le acredita saldo a favor. La prenda queda
+// "por revisar" hasta que la administradora decide qué hacer con ella.
+
+export type ReturnItemStatus = 'PENDING_REVIEW' | 'REENTERED' | 'DISCARDED';
+
+export interface ReturnItem {
+  id: string;
+  code: string;
+  name: string;
+  quantity: number;
+  lotId: string;
+  lotLabel: string;
+  lotColor?: string;
+  creditPerUnit: number; // lo que pagó la clienta por cada una (con descuentos)
+  // ---- Decisión de la administradora (mientras no se decide: PENDING_REVIEW) ----
+  status: ReturnItemStatus;
+  resolvedAt?: string;
+  resolvedByEmail?: string;
+  resolutionNote?: string;      // motivo: "rota", "manchada", "buen estado"...
+  reenteredLotId?: string;      // lote donde volvió a entrar
+  reenteredLotLabel?: string;
+}
+
+export interface ReturnRecord {
+  id: string;
+  correlative: number;
+  date: string; // ISO
+  // 'RETURN' (o sin campo) = devolución de clienta con saldo a favor.
+  // 'DAMAGE' = prenda dañada reportada por la vendedora: sin clienta, sin saldo,
+  // y la prenda SALE del stock de su lote hasta que la administradora decida.
+  kind?: 'RETURN' | 'DAMAGE';
+  customerId: string; // vacío en 'DAMAGE'
+  customerName: string; // vacío en 'DAMAGE'
+  customerCode?: string;
+  authorizedBy?: string; // quién autorizó la devolución (se autoriza por llamada)
+  reason: string; // por qué se aceptó la devolución / qué tiene dañada la prenda
+  items: ReturnItem[];
+  totalCredit: number;
+  saleId?: string;
+  createdByEmail: string;
 }

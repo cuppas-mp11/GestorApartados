@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { downloadStyledExcel, Cell } from '../excelStyle';
-import { Sale, Expense, CashPurchase, CreditTransaction, ExpenseCategoryItem, GarmentPriceEntry, FinanceSettings } from '../types';
+import { Sale, Expense, CashPurchase, CreditTransaction, ExpenseCategoryItem, GarmentPriceEntry, FinanceSettings, ReturnRecord } from '../types';
 import {
   formatCurrency,
   formatDate,
@@ -21,6 +21,7 @@ interface ProfitabilitySummaryProps {
   expenses: Expense[];
   purchases: CashPurchase[];
   writeOffs: CreditTransaction[]; // saldos a favor dados de baja (pasan a ingreso)
+  returns?: ReturnRecord[];
   categories: ExpenseCategoryItem[];
   garmentPrices: GarmentPriceEntry[];
   settings: FinanceSettings;
@@ -34,7 +35,7 @@ const firstOfMonthStr = () => {
 };
 
 export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
-  sales, expenses, purchases, writeOffs, categories, garmentPrices, settings, aliases,
+  sales, expenses, purchases, writeOffs, returns = [], categories, garmentPrices, settings, aliases,
 }) => {
   const [start, setStart] = useState(firstOfMonthStr());
   const [end, setEnd] = useState(todayStr());
@@ -49,7 +50,25 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
   const expensesTotal = getExpensesTotal(rangeExpenses) + rangePurchases.reduce((a, p) => a + (p.amount || 0), 0);
   // Saldos a favor que la administradora dio de baja: dinero de clientas que nunca volvieron, ahora ingreso.
   const writeOffTotal = writeOffs.filter((t) => t.type === 'WRITTEN_OFF' && getLocalDateStr(t.date) >= start && getLocalDateStr(t.date) <= end).reduce((a, t) => a - t.amount, 0);
-  const finalProfit = breakdown.profitAfterCommission + writeOffTotal - expensesTotal;
+  // Devoluciones aceptadas en el rango: restan de los ingresos (la clienta queda con saldo a favor,
+  // que se vuelve a contar como venta cuando lo use). Las prendas que volvieron al inventario
+  // recuperan su costo; las desechadas quedan como pérdida (su costo ya estaba contado).
+  const rangeAll = returns.filter((r) => getLocalDateStr(r.date) >= start && getLocalDateStr(r.date) <= end);
+  const rangeReturns = rangeAll.filter((r) => r.kind !== 'DAMAGE');
+  // Prendas dañadas (sin clienta) que la administradora desechó: pérdida de su costo, que no
+  // estaba contado en ninguna venta.
+  const damageLoss = rangeAll
+    .filter((r) => r.kind === 'DAMAGE')
+    .reduce((a, r) => a + r.items.filter((i) => i.status === 'DISCARDED').reduce((x, i) => x + i.quantity * (getGarmentPriceForDate(garmentPrices, i.resolvedAt || r.date) + unitCostsExtra), 0), 0);
+  const returnsRevenue = rangeReturns.reduce((a, r) => a + r.totalCredit, 0);
+  const recoveredCost = rangeReturns.reduce(
+    (a, r) => a + r.items.filter((i) => i.status === 'REENTERED').reduce((x, i) => x + i.quantity * (getGarmentPriceForDate(garmentPrices, r.date) + unitCostsExtra), 0),
+    0
+  );
+  const returnAdj = -returnsRevenue + recoveredCost - damageLoss;
+  const returnCommissionAdj = returnAdj * ((settings.vendorCommissionPercent || 0) / 100);
+  const profitAfterCommission = breakdown.profitAfterCommission + returnAdj - returnCommissionAdj;
+  const finalProfit = profitAfterCommission + writeOffTotal - expensesTotal;
 
   // Precio(s) por prenda usados en este rango (normalmente uno; varios si el precio cambió dentro del periodo)
   const pricesUsed = Array.from(new Set(rangeSales.map((s) => getGarmentPriceForDate(garmentPrices, s.date))));
@@ -186,7 +205,10 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
         <Row label="IVA de factura" value={-breakdown.invoiceTax} sub={`${settings.invoiceTaxPercent || 0}% de ${formatCurrency(breakdown.cardTotal + breakdown.transferTotal)} (tarjeta + transf.)`} />
         <Row label="Ganancia neta" value={breakdown.netProfit} bold divider />
         <Row label="Comisión de vendedora" value={-breakdown.vendorCommission} sub={`${settings.vendorCommissionPercent || 0}% de la ganancia neta`} />
-        <Row label="Ganancia después de comisión" value={breakdown.profitAfterCommission} bold />
+        {returnsRevenue > 0 && <Row label="Devoluciones (saldo a favor)" value={-returnsRevenue} sub={`${rangeReturns.length} devolución(es)`} />}
+        {recoveredCost > 0 && <Row label="Costo de prendas reingresadas" value={recoveredCost} sub="Volvieron al inventario" positive />}
+        {damageLoss > 0 && <Row label="Pérdida por prendas dañadas" value={-damageLoss} sub="Desechadas por la administradora" />}
+        <Row label="Ganancia después de comisión" value={profitAfterCommission} bold />
         {writeOffTotal > 0 && <Row label="Abonos no reclamados" value={writeOffTotal} sub="Saldos a favor dados de baja" positive />}
         <Row label="Gastos del periodo" value={-expensesTotal} sub={`${rangeExpenses.length} registro(s)${rangePurchases.length > 0 ? ` + ${rangePurchases.length} compra(s) de caja chica` : ''}`} />
         <Row label="GANANCIA FINAL" value={finalProfit} bold big divider />

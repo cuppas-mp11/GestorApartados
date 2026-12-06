@@ -49,6 +49,12 @@ export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, s
               <span className="font-black text-slate-700 uppercase">Total vendido</span>
               <span className="font-black text-[#1a8a72]">{formatCurrency(c.totalSold)}</span>
             </div>
+            {(c.returnsTotal || 0) > 0 && (
+              <>
+                <div className="flex justify-between text-sm"><span className="font-bold text-slate-500">Devoluciones (saldo a favor)</span><span className="font-black text-[#8c3a4b]">−{formatCurrency(c.returnsTotal || 0)}</span></div>
+                <div className="flex justify-between text-sm"><span className="font-black text-slate-700 uppercase">Ventas netas</span><span className="font-black text-[#1a8a72]">{formatCurrency(c.totalSold - (c.returnsTotal || 0))}</span></div>
+              </>
+            )}
           </div>
 
           <div className="border-2 border-[#2bb297]/30 rounded-xl overflow-hidden">

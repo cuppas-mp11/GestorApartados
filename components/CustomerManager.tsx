@@ -15,6 +15,7 @@ interface CustomerManagerProps {
 
 const CREDIT_TYPE_LABELS: Record<string, string> = {
   EARNED_EXPIRED_RESERVATION: 'Apartado vencido liberado',
+  EARNED_RETURN: 'Devolución aceptada',
   USED_IN_SALE: 'Usado en una venta',
   REFUND_CANCELLED_SALE: 'Venta anulada (se devolvió)',
   MANUAL_ADJUSTMENT: 'Ajuste manual',

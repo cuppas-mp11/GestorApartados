@@ -26,7 +26,7 @@ import {
   Sale,
   SaleStatus,
   StockAllocation,
-  CreditTransaction,
+  CreditTransaction, ReturnRecord, ReturnItem,
   DailyClosing,
   CashPurchase,
   ReservationRenewal,
@@ -71,6 +71,7 @@ import { SalesStats } from './components/SalesStats';
 import { TodaySalesHistory } from './components/TodaySalesHistory';
 import { SalesExportMenu } from './components/SalesExportMenu';
 import { Login } from './components/Login';
+import { ReturnsPanel } from './components/ReturnsPanel';
 import { Sidebar, Page } from './components/Sidebar';
 import {
   isOverdue,
@@ -85,7 +86,7 @@ import {
   getPurchasesSince,
   getReservationCashSince,
   getLatestColorDelivery,
-  isNoColorCode,
+  isNoColorCode, isNoColorItem, formatLotColorCode, buildColorLotLabel, getLotColorForDate,
   registerNoColorCodes,
   getLotColorStyle,
   getReservationAlerts,
@@ -107,6 +108,7 @@ const CUSTOMERS_COLLECTION = 'customers';
 const LOTS_COLLECTION = 'lots';
 const SALES_COLLECTION = 'sales';
 const CREDIT_LEDGER_COLLECTION = 'creditLedger';
+const RETURNS_COLLECTION = 'returns';
 const DAILY_CLOSINGS_COLLECTION = 'dailyClosings';
 const CASH_PURCHASES_COLLECTION = 'cashPurchases';
 const LOT_COLOR_SETTINGS_COLLECTION = 'lotColorSettings';
@@ -139,6 +141,7 @@ const App: React.FC = () => {
   const [lotColorSettings, setLotColorSettings] = useState<LotColorSettings>(DEFAULT_LOT_COLOR_SETTINGS);
   const [sales, setSales] = useState<Sale[]>([]);
   const [creditLedger, setCreditLedger] = useState<CreditTransaction[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>([]);
   const [closings, setClosings] = useState<DailyClosing[]>([]);
   const [renewalNotice, setRenewalNotice] = useState<{ res: Reservation; renewal: ReservationRenewal } | null>(null);
   const [purchases, setPurchases] = useState<CashPurchase[]>([]);
@@ -278,6 +281,16 @@ const App: React.FC = () => {
       (error) => console.error('Error leyendo saldos:', error)
     );
 
+    const unsubReturns = onSnapshot(
+      collection(db, RETURNS_COLLECTION),
+      (snapshot) => {
+        const data = snapshot.docs.map((d) => d.data() as ReturnRecord);
+        data.sort((a, b) => b.correlative - a.correlative);
+        setReturns(data);
+      },
+      (error) => console.error('Error leyendo devoluciones:', error)
+    );
+
     const unsubClosings = onSnapshot(
       collection(db, DAILY_CLOSINGS_COLLECTION),
       (snapshot) => setClosings(snapshot.docs.map((d) => d.data() as DailyClosing)),
@@ -311,6 +324,7 @@ const App: React.FC = () => {
       unsubLots();
       unsubSales();
       unsubCreditLedger();
+      unsubReturns();
       unsubClosings();
       unsubLotColorSettings();
     };
@@ -527,6 +541,180 @@ const App: React.FC = () => {
     if (dupName) throw new Error(`Ya existe una clienta llamada "${dupName.name}" (${dupName.code}).`);
     const newCustomer: Customer = { id: generateId(), code: getNextCustomerCode(customers), name: trimmed, phone };
     await setDoc(doc(db, CUSTOMERS_COLLECTION, newCustomer.id), newCustomer);
+  };
+
+
+  // ---- Devoluciones (excepción a la política de no devoluciones) ----
+  // La vendedora la registra DESPUÉS de que la administradora la aprobó. No sale
+  // efectivo: la clienta queda con saldo a favor y la prenda queda "por revisar".
+  const registerReturn = async (data: {
+    customerId?: string;
+    newCustomer?: { name: string; phone: string };
+    reason: string;
+    authorizedBy: string;
+    items: Omit<ReturnItem, 'status'>[];
+  }): Promise<void> => {
+    if (data.items.length === 0) throw new Error('Agrega al menos una prenda devuelta.');
+    const totalCredit = Math.round(data.items.reduce((a, i) => a + i.creditPerUnit * i.quantity, 0) * 100) / 100;
+    if (!(totalCredit > 0)) throw new Error('El saldo a favor debe ser mayor a cero.');
+
+    let customerRef;
+    let newCustomerDoc: Customer | null = null;
+    if (data.customerId) {
+      customerRef = doc(db, CUSTOMERS_COLLECTION, data.customerId);
+    } else if (data.newCustomer) {
+      const name = data.newCustomer.name.trim();
+      const dup = customers.find((c) => normalizeText(c.name.trim()) === normalizeText(name));
+      if (dup) throw new Error(`Ya existe una clienta llamada "${dup.name}" (${dup.code}). Búscala en la lista.`);
+      newCustomerDoc = { id: generateId(), code: getNextCustomerCode(customers), name, phone: data.newCustomer.phone, creditBalance: 0 };
+      customerRef = doc(db, CUSTOMERS_COLLECTION, newCustomerDoc.id);
+    } else {
+      throw new Error('Elige o registra a la clienta.');
+    }
+
+    const returnId = generateId();
+    const correlative = returns.length > 0 ? Math.max(...returns.map((r) => r.correlative)) + 1 : 1;
+
+    await runTransaction(db, async (transaction) => {
+      let customer: Customer;
+      if (newCustomerDoc) {
+        customer = newCustomerDoc;
+      } else {
+        const snap = await transaction.get(customerRef);
+        if (!snap.exists()) throw new Error('La clienta ya no existe en la libreta.');
+        customer = snap.data() as Customer;
+      }
+      const now = new Date().toISOString();
+      const record: ReturnRecord = {
+        id: returnId,
+        correlative,
+        date: now,
+        customerId: customerRef.id,
+        customerName: customer.name,
+        customerCode: customer.code,
+        authorizedBy: data.authorizedBy.trim(),
+        reason: data.reason.trim(),
+        items: data.items.map((i) => ({ ...i, status: 'PENDING_REVIEW' as const })),
+        totalCredit,
+        createdByEmail: user?.email || 'desconocido',
+      };
+      transaction.set(customerRef, { ...customer, creditBalance: (customer.creditBalance || 0) + totalCredit });
+      transaction.set(doc(db, RETURNS_COLLECTION, returnId), record);
+      const ledgerRef = doc(db, CREDIT_LEDGER_COLLECTION, generateId());
+      const ledgerEntry: CreditTransaction = {
+        id: ledgerRef.id,
+        customerId: customerRef.id,
+        customerName: customer.name,
+        type: 'EARNED_RETURN',
+        amount: totalCredit,
+        date: now,
+        returnId,
+        note: `Devolución #${correlative}: ${data.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}`,
+        createdByEmail: user?.email || 'desconocido',
+      };
+      transaction.set(ledgerRef, ledgerEntry);
+    });
+  };
+
+
+  // Prenda dañada que la vendedora reporta SIN clienta: sale del stock de su lote
+  // (ya no se puede vender) y queda "por revisar" para la administradora.
+  const reportDamage = async (data: {
+    reason: string;
+    items: Omit<ReturnItem, 'status'>[];
+  }): Promise<void> => {
+    if (data.items.length === 0) throw new Error('Agrega la prenda dañada.');
+    const returnId = generateId();
+    const correlative = returns.length > 0 ? Math.max(...returns.map((r) => r.correlative)) + 1 : 1;
+    await runTransaction(db, async (transaction) => {
+      const lotRefs = data.items.map((i) => doc(db, LOTS_COLLECTION, i.lotId));
+      const lotSnaps = await Promise.all(lotRefs.map((r) => transaction.get(r)));
+      const need: Record<string, number> = {};
+      data.items.forEach((i) => { need[i.lotId] = (need[i.lotId] || 0) + i.quantity; });
+      lotSnaps.forEach((snap, idx) => {
+        const item = data.items[idx];
+        if (!snap.exists()) throw new Error(`El lote de "${item.name}" ya no existe.`);
+        const lot = snap.data() as Lot;
+        if (lot.quantityRemaining < need[item.lotId]) {
+          throw new Error(`En el lote ${lot.label} de "${item.name}" solo quedan ${lot.quantityRemaining}.`);
+        }
+      });
+      const done = new Set<string>();
+      lotSnaps.forEach((snap, idx) => {
+        const id = data.items[idx].lotId;
+        if (done.has(id)) return;
+        done.add(id);
+        transaction.update(lotRefs[idx], { quantityRemaining: (snap.data() as Lot).quantityRemaining - need[id] });
+      });
+      const record: ReturnRecord = {
+        id: returnId,
+        correlative,
+        kind: 'DAMAGE',
+        date: new Date().toISOString(),
+        customerId: '',
+        customerName: '',
+        reason: data.reason.trim(),
+        items: data.items.map((i) => ({ ...i, creditPerUnit: 0, status: 'PENDING_REVIEW' as const })),
+        totalCredit: 0,
+        createdByEmail: user?.email || 'desconocido',
+      };
+      transaction.set(doc(db, RETURNS_COLLECTION, returnId), record);
+    });
+  };
+
+  // La administradora decide qué pasa con cada prenda devuelta.
+  const resolveReturnItem = async (
+    returnId: string,
+    itemId: string,
+    decision: { type: 'REENTER_ORIGINAL' | 'REENTER_NEW' | 'DISCARD'; note: string }
+  ): Promise<void> => {
+    if (role !== 'admin') throw new Error('Solo la administradora puede decidir qué pasa con la prenda devuelta.');
+    const retRef = doc(db, RETURNS_COLLECTION, returnId);
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(retRef);
+      if (!snap.exists()) throw new Error('La devolución ya no existe.');
+      const rec = snap.data() as ReturnRecord;
+      const item = rec.items.find((i) => i.id === itemId);
+      if (!item) throw new Error('No se encontró la prenda.');
+      if (item.status !== 'PENDING_REVIEW') throw new Error('Esta prenda ya fue revisada.');
+      const now = new Date().toISOString();
+      const updated: ReturnItem = {
+        ...item,
+        resolvedAt: now,
+        resolvedByEmail: user?.email || 'desconocido',
+        resolutionNote: decision.note.trim(),
+        status: decision.type === 'DISCARD' ? 'DISCARDED' : 'REENTERED',
+      };
+
+      if (decision.type === 'REENTER_ORIGINAL') {
+        const lotRef = doc(db, LOTS_COLLECTION, item.lotId);
+        const lotSnap = await transaction.get(lotRef);
+        if (!lotSnap.exists()) throw new Error('Ese lote ya no existe. Elige "Lote nuevo".');
+        const lot = lotSnap.data() as Lot;
+        transaction.update(lotRef, { quantityRemaining: lot.quantityRemaining + item.quantity });
+        updated.reenteredLotId = lotRef.id;
+        updated.reenteredLotLabel = lot.label;
+      } else if (decision.type === 'REENTER_NEW') {
+        const inv = inventory.find((i) => i.code === item.code);
+        const noColor = inv ? isNoColorItem(inv) : isNoColorCode(item.code);
+        const entry = new Date();
+        const newLot: Lot = {
+          id: generateId(),
+          code: item.code,
+          label: noColor ? `SIN COLOR ${formatLotColorCode(entry.toISOString())}` : buildColorLotLabel(entry, lotColorSettings),
+          entryDate: entry.toISOString(),
+          quantityIn: item.quantity,
+          quantityRemaining: item.quantity,
+          note: `Reingreso por devolución #${rec.correlative}`,
+          ...(noColor ? {} : { color: getLotColorForDate(entry, lotColorSettings) }),
+        };
+        transaction.set(doc(db, LOTS_COLLECTION, newLot.id), newLot);
+        updated.reenteredLotId = newLot.id;
+        updated.reenteredLotLabel = newLot.label;
+      }
+      const clean = Object.fromEntries(Object.entries(updated).filter(([, v]) => v !== undefined)) as unknown as ReturnItem;
+      transaction.update(retRef, { items: rec.items.map((i) => (i.id === itemId ? clean : i)) });
+    });
   };
 
   const updateCustomer = async (id: string, updates: { name?: string; phone?: string }) => {
@@ -928,7 +1116,7 @@ const App: React.FC = () => {
     note: string;
   }): Promise<DailyClosing> => {
     const date = getLocalDateStr();
-    const t = getDayClosingTotals(sales, date);
+    const t = getDayClosingTotals(sales, date, returns);
     const previous = getPreviousClosing(closings, date);
     const cashSales = getCashSalesSince(sales, previous, date);
     const reservationCash = getReservationCashSince(reservations, previous, date);
@@ -944,6 +1132,7 @@ const App: React.FC = () => {
       totalSold: t.totalSold,
       discountTotal: t.discountTotal,
       cancelledCount: t.cancelledCount,
+      ...(t.returnsTotal > 0 ? { returnsTotal: t.returnsTotal } : {}),
       byMethod: t.byMethod,
       openingCash: input.openingCash,
       cashSales,
@@ -1634,6 +1823,7 @@ const App: React.FC = () => {
     ventas: 'Ventas',
     inventario: 'Inventario',
     clientes: 'Clientes',
+    devoluciones: 'Devoluciones',
     finanzas: 'Finanzas',
     ajustes: 'Ajustes',
   };
@@ -1644,7 +1834,7 @@ const App: React.FC = () => {
       {renewalNotice && (
         <RenewalNotice res={renewalNotice.res} renewal={renewalNotice.renewal} onLabelsDone={() => markLabelsDone(renewalNotice.res.id)} onClose={() => setRenewalNotice(null)} />
       )}
-      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
+      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { devoluciones: returns.reduce((n, r) => n + r.items.filter((i) => i.status === 'PENDING_REVIEW').length, 0) } : {}), ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
 
       <div className="flex-1 min-w-0">
         <EnvBanner />
@@ -1698,7 +1888,7 @@ const App: React.FC = () => {
               <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-3">Accesos rápidos</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
                 <QuickSaleForm variant="card" onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
-                <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} aliases={aliases} onSend={sendDailyClosing} />
+                <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
 
                 <button
                   onClick={() => setPage('ventas')}
@@ -1848,7 +2038,7 @@ const App: React.FC = () => {
                 {saleMode === 'quick' ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <QuickSaleForm onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
-                    <DailyClosingButton sales={sales} closings={closings} purchases={purchases} reservations={reservations} aliases={aliases} onSend={sendDailyClosing} />
+                    <DailyClosingButton sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
                   </div>
                 ) : (
                   <SalesHistory sales={sales} onCancel={cancelSale} onEditSale={setEditingSale} role={role} aliases={aliases} />
@@ -1941,6 +2131,21 @@ const App: React.FC = () => {
             />
           )}
 
+          {/* ---------------- PÁGINA: DEVOLUCIONES ---------------- */}
+          {page === 'devoluciones' && (
+            <ReturnsPanel
+              customers={customers}
+              inventory={inventory}
+              lots={lots}
+              returns={returns}
+              role={role || 'employee'}
+              lotColorSettings={lotColorSettings}
+              onRegister={registerReturn}
+              onReportDamage={reportDamage}
+              onResolve={resolveReturnItem}
+            />
+          )}
+
           {/* ---------------- PÁGINA: CLIENTES ---------------- */}
           {page === 'clientes' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl">
@@ -1973,6 +2178,7 @@ const App: React.FC = () => {
                     expenses={expenses}
                     purchases={purchases}
                     writeOffs={creditLedger}
+                    returns={returns}
                     categories={expenseCategories}
                     garmentPrices={garmentPrices}
                     settings={financeSettings}

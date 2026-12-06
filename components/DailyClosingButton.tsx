@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CashPurchase, DailyClosing, Reservation, Sale } from '../types';
+import { CashPurchase, DailyClosing, Reservation, ReturnRecord, Sale } from '../types';
 import { formatCurrency, formatDate, formatTodayLabel, getDayClosingTotals, getCashStatus, getDisplayName, getLocalDateStr, getPreviousClosing, getCashSalesSince, getReservationCashSince, getPurchasesSince, PAYMENT_METHODS } from '../utils';
 import { ClosingView, EyeIcon } from './ClosingView';
 import { buildDayReportPdf, dayReportFileName, downloadPdf, sharePdf } from '../reportPdf';
@@ -9,6 +9,7 @@ interface DailyClosingButtonProps {
   closings: DailyClosing[];
   purchases: CashPurchase[];
   reservations: Reservation[];
+  returns?: ReturnRecord[];
   aliases: Record<string, string>;
   onSend: (input: { openingCash: number; countedCash: number; sentToAdmin: number; note: string }) => Promise<DailyClosing>;
   // 'card' = tarjeta de Accesos rápidos (Inicio); 'button' = botón normal (sección Ventas)
@@ -17,7 +18,7 @@ interface DailyClosingButtonProps {
 
 // Botón "Cerrar el día": la vendedora cuenta el efectivo de la caja, el sistema
 // lo compara con lo que él calcula y envía el cierre a la administradora.
-export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, closings, purchases, reservations, aliases, onSend, variant = 'button' }) => {
+export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, closings, purchases, reservations, returns = [], aliases, onSend, variant = 'button' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [counted, setCounted] = useState('');
   const [opening, setOpening] = useState('');
@@ -31,7 +32,7 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
   const [viewing, setViewing] = useState<DailyClosing | null>(null);
 
   const today = getLocalDateStr();
-  const totals = getDayClosingTotals(sales, today);
+  const totals = getDayClosingTotals(sales, today, returns);
   const existing = closings.find((c) => c.date === today);
   // Caja corriente: lo que quedó en caja en el cierre anterior es el efectivo de apertura de hoy.
   const previous = getPreviousClosing(closings, today);
@@ -213,6 +214,18 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
                       <span className="font-black text-slate-700 uppercase">Total vendido</span>
                       <span className="font-black text-[#1a8a72]">{formatCurrency(totals.totalSold)}</span>
                     </div>
+                    {totals.returnsTotal > 0 && (
+                      <>
+                        <div className="flex justify-between text-sm">
+                          <span className="font-bold text-slate-500">Devoluciones <span className="text-[10px] text-slate-400">(saldo a favor, sin efectivo)</span></span>
+                          <span className="font-black text-[#8c3a4b]">−{formatCurrency(totals.returnsTotal)}</span>
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="font-black text-slate-700 uppercase">Ventas netas</span>
+                          <span className="font-black text-[#1a8a72]">{formatCurrency(totals.totalSold - totals.returnsTotal)}</span>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="border-2 border-[#2bb297]/30 rounded-xl p-4 space-y-3">

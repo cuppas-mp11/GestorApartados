@@ -152,3 +152,16 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v29: en Saldos pendientes el lote se muestra con su color (igual que en Apartados).
 - v30: en el sitio de pruebas (VITE_ENV_LABEL) la app instalada se llama 'DV PRUEBAS' y tiene ícono amarillo (archivos en public-pruebas/, aplicados en vite.config.ts al compilar).
 - v31: accesos rápidos de Inicio como mosaicos (2 por fila en celular, 3 en tablet, 6 en pantalla grande).
+
+## v32 – Devoluciones (excepción a la política de no devoluciones)
+- Nueva página "Devoluciones" (colección `returns`, regla en GUIA_FIREBASE Paso 20). La administradora la autoriza por llamada y la vendedora la registra directo (sin aprobación en el sistema; queda el campo 'quién autorizó'): clienta (existente o nueva con nombre + 8 dígitos), prenda, lote de origen, cantidad, lo que pagó c/u y motivo/quién autorizó.
+- Al registrar: suma saldo a favor a la clienta (mismo `creditBalance`; método de pago "Saldo" ya existente, funciona en pago combinado), movimiento `EARNED_RETURN` en la bitácora y la prenda queda PENDING_REVIEW (no entra al stock).
+- Administradora decide por prenda: volver a su lote (suma a quantityRemaining), lote nuevo hoy (color según fecha, o "SIN COLOR dd/mm" si es sin color) o desechar (con motivo).
+- Cierre del día: línea "Devoluciones (saldo a favor)" y "Ventas netas"; no mueve la caja. Se guarda `returnsTotal` en el cierre.
+- Finanzas: las devoluciones restan de ingresos; las prendas reingresadas recuperan su costo; las desechadas quedan como pérdida (costo ya contado). Pendiente: el Excel/PDF de rentabilidad todavía no incluye esas dos filas.
+- Pendiente de decidir: si el saldo a favor vence (hoy no vence).
+
+## v33 – Prendas dañadas sin clienta
+- En Devoluciones, botón "Prenda dañada": sin clienta ni saldo; elige prenda, lote, cantidad (tope = lo que queda en el lote) y qué tiene dañada. Al reportar SALE del stock de su lote (quantityRemaining baja) y queda PENDING_REVIEW (ReturnRecord.kind = 'DAMAGE').
+- Administradora: volver a su lote (suma de nuevo; sirve también para dejarla a la venta con "descuento adicional"), lote nuevo o desechar. Si desecha, Finanzas muestra "Pérdida por prendas dañadas" (costo por prenda + costos unitarios).
+- Devoluciones de clienta piden "¿Quién autorizó?" (authorizedBy).
