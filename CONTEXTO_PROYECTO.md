@@ -170,3 +170,4 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Devolución de una prenda sin lotes (agotada, de antes de los colores): se ofrece "ANTERIOR" y al registrar se crea un lote ANTERIOR vacío (quantityIn 0) al que puede volver si se reingresa.
 - Prenda dañada: solo se ofrecen prendas/lotes con unidades en el estante.
 - Inicio: mosaico "Devoluciones" (con globito de pendientes para admin); resumen de apartados (Stats) compacto en una línea.
+- v35: los lotes creados por devoluciones (ANTERIOR vacío y reingreso a lote nuevo) nacen ya verificados para no aparecer en 'Registro de Mercadería Recibida'.

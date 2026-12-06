@@ -584,7 +584,7 @@ const App: React.FC = () => {
       if (!i.lotId.startsWith(LEGACY_LOT_PREFIX)) return i;
       let lot = legacyLots.find((l) => l.code === i.code);
       if (!lot) {
-        lot = { id: generateId(), code: i.code, label: 'ANTERIOR', entryDate: '2025-01-01T12:00:00.000Z', quantityIn: 0, quantityRemaining: 0, note: 'Creado por una devolución (la prenda ya no tenía lotes)' };
+        lot = { id: generateId(), code: i.code, label: 'ANTERIOR', entryDate: '2025-01-01T12:00:00.000Z', quantityIn: 0, quantityRemaining: 0, note: 'Creado por una devolución (la prenda ya no tenía lotes)', verificationStatus: 'confirmed', verifiedByEmail: user?.email || 'sistema', verifiedAt: new Date().toISOString() };
         legacyLots.push(lot);
       }
       return { ...i, lotId: lot.id, lotLabel: lot.label };
@@ -722,6 +722,10 @@ const App: React.FC = () => {
           quantityIn: item.quantity,
           quantityRemaining: item.quantity,
           note: `Reingreso por devolución #${rec.correlative}`,
+          // Lo crea la administradora: no necesita que la vendedora lo "verifique" como mercadería recibida.
+          verificationStatus: 'confirmed',
+          verifiedByEmail: user?.email || 'desconocido',
+          verifiedAt: now,
           ...(noColor ? {} : { color: getLotColorForDate(entry, lotColorSettings) }),
         };
         transaction.set(doc(db, LOTS_COLLECTION, newLot.id), newLot);
