@@ -152,7 +152,10 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
       )}
 
       {isOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div
+        className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) { setIsOpen(false); } }}
+      >
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-hidden flex flex-col">
             <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 flex-shrink-0">
               <div>

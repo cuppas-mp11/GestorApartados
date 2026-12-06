@@ -113,7 +113,10 @@ export const CustomerManager: React.FC<CustomerManagerProps> = ({ customers, cre
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+    <div
+        className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) { setIsOpen(false); } }}
+      >
       <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[85vh] overflow-hidden flex flex-col">
         <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
           <div>

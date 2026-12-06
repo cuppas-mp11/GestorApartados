@@ -171,3 +171,7 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Prenda dañada: solo se ofrecen prendas/lotes con unidades en el estante.
 - Inicio: mosaico "Devoluciones" (con globito de pendientes para admin); resumen de apartados (Stats) compacto en una línea.
 - v35: los lotes creados por devoluciones (ANTERIOR vacío y reingreso a lote nuevo) nacen ya verificados para no aparecer en 'Registro de Mercadería Recibida'.
+
+## v36
+- Clientes: ficha "Saldos a favor" (CustomerCreditCard) junto a "Saldos pendientes": clientas con creditBalance > 0, total, y al tocar cada una el detalle de movimientos (devoluciones con prenda y lote, usos en ventas, etc.). El botón "Gestionar Clientes" ya no se estira a lo alto (items-start).
+- Todas las ventanas emergentes (cierre del día, editar venta, gestionar clientes, catálogo, mercadería, lotes, aviso de etiquetas, ver cierre) se cierran también al tocar fuera (onMouseDown sobre el fondo, igual que "Venta nueva"). Los diálogos de confirmación ya lo hacían.

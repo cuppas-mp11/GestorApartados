@@ -14,7 +14,10 @@ interface RenewalNoticeProps {
 export const RenewalNotice: React.FC<RenewalNoticeProps> = ({ res, renewal, onLabelsDone, onClose }) => {
   const color = getLotColorStyle(renewal.toLotColor);
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[90] backdrop-blur-sm">
+    <div
+      className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[90] backdrop-blur-sm"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
       <div className="bg-white rounded-2xl border-2 border-slate-900 shadow-[6px_6px_0_rgba(15,23,42,0.35)] max-w-md w-full max-h-[92vh] overflow-hidden flex flex-col">
         <div className="p-5 border-b border-slate-100 bg-slate-50">
           <h2 className="text-lg font-black text-slate-800">Prenda liberada: cambia la etiqueta</h2>

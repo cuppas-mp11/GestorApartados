@@ -157,7 +157,10 @@ export const LotsPanel: React.FC<LotsPanelProps> = ({ inventory, lots, role, onD
   // ---------- VISTA DE DETALLE (un lote específico) ----------
   if (selectedLabel) {
     return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+      <div
+        className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) { close(); } }}
+      >
         <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden flex flex-col">
           <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 gap-3">
             <button
@@ -345,7 +348,10 @@ export const LotsPanel: React.FC<LotsPanelProps> = ({ inventory, lots, role, onD
   let lastMonthKey = '';
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+    <div
+        className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+        onMouseDown={(e) => { if (e.target === e.currentTarget) { close(); } }}
+      >
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col">
         <div className="p-5 border-b border-slate-100 bg-slate-50">
           <div className="flex justify-between items-center mb-3">

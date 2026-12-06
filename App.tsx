@@ -72,6 +72,7 @@ import { TodaySalesHistory } from './components/TodaySalesHistory';
 import { SalesExportMenu } from './components/SalesExportMenu';
 import { Login } from './components/Login';
 import { ReturnsPanel } from './components/ReturnsPanel';
+import { CustomerCreditCard } from './components/CustomerCreditCard';
 import { Sidebar, Page } from './components/Sidebar';
 import {
   isOverdue,
@@ -2184,7 +2185,7 @@ const App: React.FC = () => {
 
           {/* ---------------- PÁGINA: CLIENTES ---------------- */}
           {page === 'clientes' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl items-start">
               <CustomerManager
                 customers={customers}
                 creditLedger={creditLedger}
@@ -2196,6 +2197,7 @@ const App: React.FC = () => {
               />
               <div className="space-y-6">
                 <CustomerBalances reservations={reservations} />
+                <CustomerCreditCard customers={customers} creditLedger={creditLedger} returns={returns} />
               </div>
             </div>
           )}
