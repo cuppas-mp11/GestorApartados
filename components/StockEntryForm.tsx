@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { QtyStepper } from './QtyStepper';
+import { GarmentPicker } from './GarmentPicker';
 import { InventoryItem, Lot, LotColorSettings } from '../types';
 import {
   generateId, parseLocalDateInput, formatCurrency, getLocalDateStr,
@@ -112,26 +113,28 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
               </div>
             ) : (
               rows.map((row) => (
-                <div key={row.id} className="p-3 bg-slate-50 border border-slate-100 rounded-xl flex gap-2 items-center">
-                  <select
-                    className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-[#2bb297]"
-                    value={row.code}
-                    onChange={(e) => updateRow(row.id, { code: e.target.value })}
-                  >
-                    <option value="">-- Seleccionar Prenda --</option>
-                    {inventory.map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.code} - {inv.name} ({formatCurrency(inv.basePrice)})
-                      </option>
-                    ))}
-                  </select>
-                  <QtyStepper size="sm" value={row.quantity} min={1} onChange={(n) => updateRow(row.id, { quantity: n })} />
-                  {(() => { const sel = inventory.find((i) => i.id === row.code); return sel && isNoColorItem(sel) ? (
-                    <span className="text-[10px] text-slate-400 whitespace-nowrap" title="Oferta, Pieza verano y Joyas no llevan color ni descuento">sin color</span>
-                  ) : null; })()}
-                  {rows.length > 1 && (
-                    <button type="button" onClick={() => removeRow(row.id)} className="text-[#8c3a4b]/60 hover:text-[#8c3a4b] p-1">✕</button>
-                  )}
+                <div key={row.id} className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-2">
+                  <div className="flex gap-2 items-start">
+                    <div className="flex-1 min-w-0">
+                      <GarmentPicker
+                        compact
+                        hideStock
+                        placeholder="-- Seleccionar Prenda --"
+                        value={row.code}
+                        onChange={(id) => updateRow(row.id, { code: id })}
+                        options={inventory.map((inv) => ({ inv, stock: 0 }))}
+                      />
+                    </div>
+                    {rows.length > 1 && (
+                      <button type="button" onClick={() => removeRow(row.id)} className="text-[#8c3a4b]/60 hover:text-[#8c3a4b] p-2" aria-label="Quitar prenda">✕</button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <QtyStepper size="sm" value={row.quantity} min={1} onChange={(n) => updateRow(row.id, { quantity: n })} />
+                    {(() => { const sel = inventory.find((i) => i.id === row.code); return sel && isNoColorItem(sel) ? (
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap" title="Oferta, Pieza verano y Joyas no llevan color ni descuento">sin color</span>
+                    ) : null; })()}
+                  </div>
                 </div>
               ))
             )}

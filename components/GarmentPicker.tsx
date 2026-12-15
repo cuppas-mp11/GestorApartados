@@ -13,6 +13,7 @@ interface GarmentPickerProps {
   onChange: (id: string) => void;
   placeholder?: string;
   compact?: boolean;
+  hideStock?: boolean; // en la entrega de mercadería el stock actual no es lo importante
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -22,7 +23,7 @@ export { isJewelry };
 // precio, varias palabras a la vez: "blusa 40") y las joyas (A#) quedan agrupadas en un
 // solo renglón "Joyas" que se despliega al hacer clic. La lista se abre hacia abajo, dentro
 // de la misma tarjeta (sin ventanas flotantes que se corten).
-export const GarmentPicker: React.FC<GarmentPickerProps> = ({ options, value, onChange, placeholder = '-- Seleccionar --', compact }) => {
+export const GarmentPicker: React.FC<GarmentPickerProps> = ({ options, value, onChange, placeholder = '-- Seleccionar --', compact, hideStock }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [jewelryOpen, setJewelryOpen] = useState(false);
@@ -75,7 +76,7 @@ export const GarmentPicker: React.FC<GarmentPickerProps> = ({ options, value, on
         <span className="text-[10px] font-black text-slate-400 mr-2">{o.inv.code}</span>
         {o.inv.name} <span className="text-[#1a8a72]">({formatCurrency(o.inv.basePrice)})</span>
       </span>
-      <span className="text-[11px] text-slate-400 whitespace-nowrap">Stock: {o.stock}</span>
+      {!hideStock && <span className="text-[11px] text-slate-400 whitespace-nowrap">Stock: {o.stock}</span>}
     </button>
   );
 
@@ -87,7 +88,7 @@ export const GarmentPicker: React.FC<GarmentPickerProps> = ({ options, value, on
         className={`w-full flex items-center justify-between gap-2 px-3 ${compact ? 'py-2' : 'py-2.5'} border border-slate-200 rounded-lg text-sm bg-white text-left focus:ring-2 focus:ring-[#2bb297]`}
       >
         <span className={selected ? 'font-bold text-slate-800' : 'text-slate-400 font-bold'}>
-          {selected ? `${selected.inv.code} - ${selected.inv.name} (${formatCurrency(selected.inv.basePrice)}) · Stock: ${selected.stock}` : placeholder}
+          {selected ? `${selected.inv.code} - ${selected.inv.name} (${formatCurrency(selected.inv.basePrice)})${hideStock ? '' : ` · Stock: ${selected.stock}`}` : placeholder}
         </span>
         <svg className={`w-4 h-4 text-slate-400 transition ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
       </button>

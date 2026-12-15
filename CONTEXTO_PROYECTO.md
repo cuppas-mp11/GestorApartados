@@ -175,3 +175,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 ## v36
 - Clientes: ficha "Saldos a favor" (CustomerCreditCard) junto a "Saldos pendientes": clientas con creditBalance > 0, total, y al tocar cada una el detalle de movimientos (devoluciones con prenda y lote, usos en ventas, etc.). El botón "Gestionar Clientes" ya no se estira a lo alto (items-start).
 - Todas las ventanas emergentes (cierre del día, editar venta, gestionar clientes, catálogo, mercadería, lotes, aviso de etiquetas, ver cierre) se cierran también al tocar fuera (onMouseDown sobre el fondo, igual que "Venta nueva"). Los diálogos de confirmación ya lo hacían.
+
+## v37
+- Nueva entrega de mercadería: el selector de prenda ahora es el GarmentPicker (buscador, orden alfabético, Joyas agrupadas al final y plegadas; hideStock porque ahí no importa el stock actual). La cantidad quedó en una segunda línea para que la lista abierta tenga todo el ancho.
