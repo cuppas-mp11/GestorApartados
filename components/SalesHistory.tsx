@@ -189,6 +189,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ sales, onCancel, onE
                     <td className="px-4 py-4 align-top whitespace-nowrap">
                       <span className="text-xs font-bold text-slate-700">{formatDate(sale.date)}</span>
                       {sale.quickEntry && <div className="text-[8px] text-slate-400 font-bold uppercase mt-0.5">Venta del día</div>}
+                      {sale.lateEntry && <div className="text-[8px] text-[#8a6a3f] font-bold uppercase mt-0.5" title={`Registrada el ${sale.lateEntry.registeredAt} por ${sale.lateEntry.registeredByEmail}`}>⏱ Registrada tarde: {sale.lateEntry.reason}</div>}
                       {sale.editedAt && <div className="text-[8px] text-[#8a6a3f] font-bold uppercase mt-0.5" title={sale.editedAt}>✎ Editada por {getDisplayName(sale.editedByEmail, aliases)}</div>}
                     </td>
                     <td className="px-4 py-4 align-top whitespace-nowrap">

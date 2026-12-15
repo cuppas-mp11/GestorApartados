@@ -178,3 +178,9 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 
 ## v37
 - Nueva entrega de mercadería: el selector de prenda ahora es el GarmentPicker (buscador, orden alfabético, Joyas agrupadas al final y plegadas; hideStock porque ahí no importa el stock actual). La cantidad quedó en una segunda línea para que la lista abierta tenga todo el ancho.
+
+## v38 — Ventas con fecha anterior + carga de ventas pasadas
+- QuickSaleForm: "¿Es una venta de otro día?" (vendedora: ayer; admin: cualquier día pasado), motivo obligatorio, precios/etapa del lote calculados a esa fecha (parámetro `asOf` en utils), lotes que aún no habían llegado se excluyen. Sale.lateEntry {reason, registeredAt, registeredByEmail}.
+- addSale: si ya existe cierre de ese día, se anota lateSalesCount/Total/Cash (increment) y se borra seenAt para que la admin lo vea. El cierre original no cambia; el efectivo tardío explica el sobrante de caja.
+- PastSalesImportPanel (admin, sección Ventas): hoja "Ventas" del Excel, vista previa con errores por fila, importId + "Deshacer carga" (anula las ventas). Las cargas NO tocan los cierres.
+- Plantilla: Plantilla_ventas_pasadas.xlsx. Sin reglas Firebase nuevas.

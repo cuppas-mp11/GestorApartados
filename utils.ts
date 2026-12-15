@@ -21,10 +21,11 @@ export const generateId = (): string => {
   return 'id-' + Math.random().toString(36).slice(2, 11);
 };
 
-export const calculateDaysPassed = (dateString: string): number => {
+export const calculateDaysPassed = (dateString: string, asOf?: Date): number => {
   // Comparación por día calendario (no por horas exactas), evita vencer "antes de tiempo"
+  // `asOf`: calcular "como si fuera" otro día (ventas registradas con fecha anterior).
   const reservationDate = new Date(dateString);
-  const today = new Date();
+  const today = asOf ? new Date(asOf) : new Date();
   reservationDate.setHours(0, 0, 0, 0);
   today.setHours(0, 0, 0, 0);
   const diffTime = today.getTime() - reservationDate.getTime();
@@ -210,13 +211,13 @@ export const isNoColorCode = (code: string): boolean => NO_COLOR_CODES.has(code)
 
 // En qué etapa de precio está un lote hoy, según cuántos días lleva en tienda.
 // ¿Ya están activos los descuentos por lote? (la administradora puede fijar una fecha de arranque)
-export const areLotDiscountsActive = (settings: LotColorSettings): boolean =>
-  !settings.discountsStartDate || getLocalDateStr() >= settings.discountsStartDate;
+export const areLotDiscountsActive = (settings: LotColorSettings, asOf?: Date): boolean =>
+  !settings.discountsStartDate || getLocalDateStr(asOf) >= settings.discountsStartDate;
 
-export const getLotStage = (entryDateISO: string, settings: LotColorSettings): LotStage => {
+export const getLotStage = (entryDateISO: string, settings: LotColorSettings, asOf?: Date): LotStage => {
   // Antes de la fecha de arranque todo se vende a precio normal, sin importar cuántos días lleve el lote.
-  if (!areLotDiscountsActive(settings)) return 'normal';
-  const days = calculateDaysPassed(entryDateISO);
+  if (!areLotDiscountsActive(settings, asOf)) return 'normal';
+  const days = calculateDaysPassed(entryDateISO, asOf);
   if (days >= settings.daysToPullout) return 'pullout';
   if (days >= settings.daysToFinalDiscount) return 'final_discount';
   if (days >= settings.daysToFirstDiscount) return 'first_discount';
@@ -286,10 +287,11 @@ export const getEffectivePriceForCode = (
 export const getEffectivePriceForLot = (
   lot: Lot,
   normalPrice: number,
-  settings: LotColorSettings
+  settings: LotColorSettings,
+  asOf?: Date
 ): number => {
   if (!lot.color || isNoColorCode(lot.code)) return normalPrice;
-  const stage = getLotStage(lot.entryDate, settings);
+  const stage = getLotStage(lot.entryDate, settings, asOf);
   return getDiscountedPrice(normalPrice, stage, settings);
 };
 

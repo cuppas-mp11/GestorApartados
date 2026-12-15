@@ -12,6 +12,8 @@ import {
   arrayUnion,
   getDocs,
   writeBatch,
+  increment,
+  deleteField,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import {
@@ -51,6 +53,7 @@ import { ExportMenu } from './components/ExportMenu';
 import { GarmentPriceCard } from './components/GarmentPriceCard';
 import { ConfirmHost, confirmDialog, infoDialog } from './components/ConfirmDialog';
 import { DailyClosingButton } from './components/DailyClosingButton';
+import { PastSalesImportPanel } from './components/PastSalesImportPanel';
 import { InitialLoadPanel } from './components/InitialLoadPanel';
 import { AbonosApartadosCard } from './components/AbonosApartadosCard';
 import { RenewalNotice } from './components/RenewalNotice';
@@ -1372,17 +1375,40 @@ const App: React.FC = () => {
         soldByEmail: user?.email || 'desconocido',
         status: SaleStatus.COMPLETED,
         stockAllocations,
+        ...(saleDraft.lateEntry ? { lateEntry: { ...saleDraft.lateEntry, registeredByEmail: user?.email || 'desconocido' } } : {}),
       };
       transaction.set(saleRef, newSale);
     });
+
+    // Venta registrada tarde: si el cierre de ese día ya se envió, queda como se envió, pero se
+    // anota ahí cuánto se agregó después (explica el sobrante de caja) y la administradora lo
+    // vuelve a ver como pendiente de revisar.
+    if (saleDraft.lateEntry && !saleDraft.importId) {
+      const day = getLocalDateStr(saleDraft.date);
+      if (closings.some((c) => c.id === day)) {
+        const total = saleDraft.items.reduce((a, it) => a + it.pricePerUnit * it.quantity - it.discount, 0);
+        const cash = saleDraft.payments.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amount, 0);
+        try {
+          await updateDoc(doc(db, DAILY_CLOSINGS_COLLECTION, day), {
+            lateSalesCount: increment(1),
+            lateSalesTotal: increment(total),
+            lateSalesCash: increment(cash),
+            seenAt: deleteField(),
+            seenByEmail: deleteField(),
+          });
+        } catch (e) {
+          console.error('No se pudo anotar la venta tardía en el cierre:', e);
+        }
+      }
+    }
   };
 
-  const cancelSale = async (id: string) => {
+  const cancelSale = async (id: string, silent = false) => {
     if (role !== 'admin') {
       alert('Solo un administrador puede anular una venta.');
       return;
     }
-    if (!(await confirmDialog('¿Confirmas que deseas anular esta venta? El stock vendido regresará al inventario y, si se pagó con saldo, se le devolverá a la clienta.', { danger: true, confirmLabel: 'Anular venta' }))) return;
+    if (!silent && !(await confirmDialog('¿Confirmas que deseas anular esta venta? El stock vendido regresará al inventario y, si se pagó con saldo, se le devolverá a la clienta.', { danger: true, confirmLabel: 'Anular venta' }))) return;
 
     const sale = sales.find((s) => s.id === id);
     if (!sale || sale.status === SaleStatus.CANCELLED) return;
@@ -1434,6 +1460,14 @@ const App: React.FC = () => {
       console.error('Error anulando la venta:', err);
       alert('No se pudo anular la venta. Intenta de nuevo.');
     }
+  };
+
+  // Deshacer una carga de ventas pasadas desde Excel: anula todas las ventas de esa carga
+  // (el stock vuelve a sus lotes).
+  const undoSalesImport = async (importId: string) => {
+    if (role !== 'admin') return;
+    const list = sales.filter((x) => x.importId === importId && x.status !== SaleStatus.CANCELLED);
+    for (const x of list) await cancelSale(x.id, true);
   };
 
   // Corrección manual de saldo (solo admin) — para arreglar errores sin tener
@@ -1908,7 +1942,7 @@ const App: React.FC = () => {
               <ReservationAlerts reservations={reservations} pendingLabels={pendingLabelsCount} onGoApartados={() => setPage('apartados')} onGoInventario={() => setPage('inventario')} />
               <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-3">Accesos rápidos</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
-                <QuickSaleForm variant="card" onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
+                <QuickSaleForm variant="card" role={role || 'employee'} onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
                 <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
 
                 <button
@@ -2074,11 +2108,11 @@ const App: React.FC = () => {
 
                 {saleMode === 'quick' ? (
                   <div className="flex flex-wrap items-center gap-3">
-                    <QuickSaleForm onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
+                    <QuickSaleForm role={role || 'employee'} onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
                     <DailyClosingButton sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
                   </div>
                 ) : (
-                  <SalesHistory sales={sales} onCancel={cancelSale} onEditSale={setEditingSale} role={role} aliases={aliases} />
+                  <SalesHistory sales={sales} onCancel={(id: string) => cancelSale(id)} onEditSale={setEditingSale} role={role} aliases={aliases} />
                 )}
               </div>
             );
@@ -2091,6 +2125,9 @@ const App: React.FC = () => {
                 <div>
                   {resumenBlock}
                   <div className="mt-6">{ventasBlock}</div>
+                  <div className="mt-8">
+                    <PastSalesImportPanel inventory={inventory} lots={lots} sales={sales} onAddSale={addSale} onUndo={undoSalesImport} />
+                  </div>
                 </div>
               );
             }

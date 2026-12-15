@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { confirmDialog } from './ConfirmDialog';
-import { InventoryItem, Lot, Customer, Sale, SaleItem, SalePayment, PaymentMethod, LotColorSettings, LotStage } from '../types';
+import { InventoryItem, Lot, Customer, Sale, SaleItem, SalePayment, PaymentMethod, LotColorSettings, LotStage, UserRole } from '../types';
 import { GarmentPicker } from './GarmentPicker';
 import { LotPicker } from './LotPicker';
 import { QtyStepper } from './QtyStepper';
-import { generateId, formatCurrency, getStockForCode, paymentMethodLabel, amountsMatch, PAYMENT_METHODS, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle } from '../utils';
+import { generateId, formatCurrency, getStockForCode, paymentMethodLabel, amountsMatch, PAYMENT_METHODS, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle, getLocalDateStr } from '../utils';
 import { CreditCustomerPicker } from './CreditCustomerPicker';
 
 type SaleDraft = Omit<Sale, 'id' | 'correlative' | 'soldByEmail' | 'status' | 'stockAllocations'>;
@@ -17,6 +17,8 @@ interface QuickSaleFormProps {
   lotColorSettings: LotColorSettings;
   // 'card' = se ve como tarjeta de Accesos rápidos (pantalla de Inicio); 'button' = botón normal (sección Ventas)
   variant?: 'button' | 'card';
+  // La vendedora puede registrar una venta de AYER (se le pasó); la administradora, de cualquier día pasado.
+  role?: UserRole;
 }
 
 const QUICK_METHODS: { value: PaymentMethod; short: string }[] = [
@@ -61,7 +63,7 @@ interface RowComputed {
   ready: boolean;
 }
 
-export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, lots, customers, lotColorSettings, variant = 'button' }) => {
+export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, lots, customers, lotColorSettings, variant = 'button', role = 'employee' }) => {
   // La ventana de "Venta Nueva" se abre bajo demanda — así la vendedora ve
   // primero un botón llamativo en vez del formulario completo, y la ventana
   // se queda abierta tras cada "Guardar" para seguir registrando sin reabrirla.
@@ -83,12 +85,41 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // ---- Venta con fecha anterior ----
+  const todayStr = getLocalDateStr();
+  const yesterdayStr = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return getLocalDateStr(d); })();
+  const [saleDate, setSaleDate] = useState(''); // '' = hoy
+  const [lateReason, setLateReason] = useState('');
+  const [showDate, setShowDate] = useState(false);
+  const effectiveDate = saleDate || todayStr;
+  const isLate = effectiveDate < todayStr;
+  // Para calcular precios "como si fuera ese día" (la etapa del lote depende de sus días en tienda).
+  const asOf: Date | undefined = isLate
+    ? (() => { const [y, m, d] = effectiveDate.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); })()
+    : undefined;
+
   const isInventoryEmpty = inventory.length === 0;
 
   // Lotes de un código que todavía tienen stock, del más antiguo al más nuevo
   // (el orden no importa para la elección manual, pero mantenerlo consistente
   // ayuda a leerlo de un vistazo).
-  const lotsForCode = (code: string): Lot[] => getCandidateLotsForCode(code, lots).filter((l) => l.quantityRemaining > 0);
+  // En una venta con fecha anterior, solo cuentan los lotes que ya habían llegado ese día.
+  const lotsForCodeOn = (code: string, dateStr: string): Lot[] =>
+    getCandidateLotsForCode(code, lots).filter((l) => l.quantityRemaining > 0 && getLocalDateStr(l.entryDate) <= dateStr);
+  const lotsForCode = (code: string): Lot[] => lotsForCodeOn(code, effectiveDate);
+
+  const changeSaleDate = (value: string) => {
+    const v = value >= todayStr ? '' : value;
+    setSaleDate(v);
+    const dateStr = v || todayStr;
+    // Los lotes elegidos pueden no existir todavía en esa fecha: se vuelve a elegir.
+    setRows((prev) => prev.map((r) => {
+      if (!r.garmentId) return r;
+      const cands = lotsForCodeOn(r.code, dateStr);
+      return { ...r, lotId: cands.length === 1 ? cands[0].id : '' };
+    }));
+    resetPaymentUi();
+  };
 
   // Cuánto queda de un lote específico, descontando lo que ya ocuparon otras
   // filas de esta misma venta que eligieron ese mismo lote.
@@ -104,7 +135,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const needsLotChoice = lotsForRow.length > 1;
     const selectedLot = lotsForRow.find((l) => l.id === row.lotId) || null;
     const available = row.lotId ? availableForLot(row.lotId, row.id) : 0;
-    const effectivePrice = selectedLot ? getEffectivePriceForLot(selectedLot, row.basePrice, lotColorSettings) : row.basePrice;
+    const effectivePrice = selectedLot ? getEffectivePriceForLot(selectedLot, row.basePrice, lotColorSettings, asOf) : row.basePrice;
     const autoLotDiscount = Math.max(0, row.basePrice - effectivePrice) * row.quantity;
     const lotDiscountAvailable = autoLotDiscount > 0;
     const lotDiscountTotal = row.noLotDiscount ? 0 : autoLotDiscount;
@@ -112,7 +143,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const totalDiscount = lotDiscountTotal + extraDiscount;
     const subtotal = row.basePrice * row.quantity;
     const lineTotal = Math.max(0, subtotal - totalDiscount);
-    const stage = selectedLot?.color ? getLotStage(selectedLot.entryDate, lotColorSettings) : null;
+    const stage = selectedLot?.color ? getLotStage(selectedLot.entryDate, lotColorSettings, asOf) : null;
     const stageInfo = stage ? getStageInfo(stage, lotColorSettings) : null;
     const ready = row.garmentId !== '' && !!row.lotId && row.quantity > 0 && row.quantity <= available;
     return { lotsForRow, needsLotChoice, selectedLot, available, effectivePrice, lotDiscountTotal, lotDiscountAvailable, totalDiscount, subtotal, lineTotal, stage, stageInfo, ready };
@@ -179,6 +210,10 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
       return;
     }
     setError('');
+    if (isLate) {
+      if (lateReason.trim().length < 3) { setError('Escribe por qué se registra tarde esta venta.'); return; }
+      if (role !== 'admin' && effectiveDate < yesterdayStr) { setError('Solo la administradora puede registrar ventas de más de un día atrás.'); return; }
+    }
     setSaving(true);
 
     const items: SaleItem[] = validRows.map((r) => {
@@ -199,7 +234,8 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const balancePayment = payments.find((p) => p.method === 'balance');
 
     const saleDraft: SaleDraft = {
-      date: new Date().toISOString(),
+      date: asOf ? asOf.toISOString() : new Date().toISOString(),
+      ...(isLate ? { lateEntry: { reason: lateReason.trim(), registeredAt: new Date().toISOString(), registeredByEmail: '' } } : {}),
       items,
       payments,
       note: note.trim() || undefined,
@@ -210,6 +246,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
 
     try {
       await onAdd(saleDraft);
+      if (role !== 'admin') { setSaleDate(''); setLateReason(''); setShowDate(false); }
       setRows([emptyRow()]);
       setNote('');
       resetPaymentUi();
@@ -392,6 +429,50 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
         </div>
 
         <div className="p-5 overflow-y-auto flex-1 space-y-5">
+          {/* ---- ¿Venta de otro día? ---- */}
+          {!isInventoryEmpty && (
+            <div>
+              {!showDate && !isLate ? (
+                <button type="button" onClick={() => setShowDate(true)} className="text-[11px] font-black text-slate-400 hover:text-[#1a8a72] underline underline-offset-2">
+                  ¿Es una venta de otro día? Cambiar fecha
+                </button>
+              ) : (
+                <div className={`rounded-xl border p-3 ${isLate ? 'bg-[#c9a876]/10 border-[#c9a876]/40' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Fecha de la venta</label>
+                    <input
+                      type="date"
+                      value={effectiveDate}
+                      max={todayStr}
+                      min={role === 'admin' ? undefined : yesterdayStr}
+                      onChange={(e) => changeSaleDate(e.target.value || todayStr)}
+                      className="px-2 py-1.5 border border-slate-200 rounded-lg text-sm font-bold bg-white"
+                    />
+                  </div>
+                  {isLate ? (
+                    <>
+                      <p className="text-[11px] font-bold text-[#8a6a3f] mt-2">
+                        Se guardará con la fecha del {effectiveDate.split('-').reverse().join('/')}, marcada como "registrada tarde". Los precios son los que tenía cada lote ese día.
+                      </p>
+                      <input
+                        type="text"
+                        value={lateReason}
+                        onChange={(e) => setLateReason(e.target.value)}
+                        placeholder="¿Por qué se registra tarde? (ej. se me pasó por la prisa)"
+                        className="w-full mt-2 px-3 py-2 border border-[#c9a876]/50 rounded-lg text-sm font-medium bg-white"
+                      />
+                      <button type="button" onClick={() => { changeSaleDate(todayStr); setLateReason(''); setShowDate(false); }} className="mt-2 text-[11px] font-black text-slate-500 underline">Volver a hoy</button>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 font-bold mt-1">
+                      {role === 'admin' ? 'Puedes elegir cualquier día anterior.' : 'Puedes elegir ayer si se te pasó registrar una venta.'}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {isInventoryEmpty ? (
             <div className="bg-[#c9a876]/10 border border-[#c9a876]/25 p-4 rounded-xl text-center">
               <p className="text-xs text-[#8a6a3f] font-bold tracking-tight">⚠️ Primero debes agregar prendas al catálogo.</p>
@@ -435,8 +516,8 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                                 value={row.lotId}
                                 onChange={(id) => updateRow(row.id, { lotId: id })}
                                 options={c.lotsForRow.map((lot) => {
-                                  const price = getEffectivePriceForLot(lot, row.basePrice, lotColorSettings);
-                                  const stage = lot.color ? getLotStage(lot.entryDate, lotColorSettings) : null;
+                                  const price = getEffectivePriceForLot(lot, row.basePrice, lotColorSettings, asOf);
+                                  const stage = lot.color ? getLotStage(lot.entryDate, lotColorSettings, asOf) : null;
                                   const info = stage ? getStageInfo(stage, lotColorSettings) : null;
                                   const avail = availableForLot(lot.id, row.id);
                                   return {

@@ -271,6 +271,12 @@ export interface Sale {
   // estantes" (sistema de lotes por color), vendido en bloque a precio de
   // mayorista. Sin este campo (o 'retail') es una venta normal de mostrador.
   saleKind?: 'retail' | 'wholesale';
+  // Venta registrada DESPUÉS de su día real (a la vendedora se le pasó, o la administradora
+  // cargó ventas pasadas). `date` es el día real de la venta; esto guarda cuándo y quién la
+  // registró y por qué, para poder auditarla sin distorsionar los cierres ya enviados.
+  lateEntry?: { reason: string; registeredAt: string; registeredByEmail: string };
+  // Si vino de una carga desde Excel de ventas pasadas (para poder deshacerla completa).
+  importId?: string;
   // Rastro de corrección (solo admin puede editar una venta ya guardada)
   editedAt?: string;
   editedByEmail?: string;
@@ -413,6 +419,11 @@ export interface DailyClosing {
   discountTotal: number;
   cancelledCount: number; // ventas anuladas ese día
   returnsTotal?: number; // devoluciones aceptadas ese día (saldo a favor; restan de ventas, no mueven la caja)
+  // Ventas de ESE día registradas después de enviar el cierre (a la vendedora se le pasaron).
+  // El cierre queda como se envió; esto explica un sobrante de caja y avisa a la administradora.
+  lateSalesCount?: number;
+  lateSalesTotal?: number;
+  lateSalesCash?: number;
   byMethod: Record<string, number>; // total por método de pago (cash, card, transfer, balance, other)
   // Caja corriente: efectivo con que se abrió + efectivo cobrado desde el cierre
   // anterior = efectivo esperado. La vendedora cuenta, y lo que NO se envía a la
