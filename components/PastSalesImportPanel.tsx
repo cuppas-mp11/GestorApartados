@@ -140,7 +140,7 @@ export const PastSalesImportPanel: React.FC<Props> = ({ inventory, lots, sales, 
         if (withStock.length === 1) lot = withStock[0];
         else return err(`indica el Lote de ${item.code} (hay ${itemLots.length} y no se puede adivinar).`);
       }
-      if (getLocalDateStr(lot.entryDate) > dateStr) return err(`el lote ${lot.label} entró el ${getLocalDateStr(lot.entryDate).split('-').reverse().join('/')}, después de la fecha de esta venta.`);
+      if (getLocalDateStr(lot.receivedDate || lot.entryDate) > dateStr) return err(`el lote ${lot.label} entró el ${getLocalDateStr(lot.receivedDate || lot.entryDate).split('-').reverse().join('/')}, después de la fecha de esta venta.`);
       if (remaining[lot.id] < qty) return err(`el lote ${lot.label} de ${item.code} solo tiene ${remaining[lot.id]} y se piden ${qty}.`);
       remaining[lot.id] -= qty;
 

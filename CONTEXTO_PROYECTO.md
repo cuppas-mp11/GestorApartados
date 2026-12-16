@@ -187,3 +187,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 
 ## v39 — Calendario de colores
 - components/ColorCalendar.tsx: botón sobre "Lotes" en Inventario ("sigue ROJO 25/12") y ventana con las próximas 12 semanas (color, rango, fecha límite para tener etiquetas listas = 7 días antes). Usa la misma regla que getLotColorForDate (bloques de 7 días desde firstLotDate).
+
+## v40 — Entrega en jueves que reemplaza la del viernes
+- StockEntryForm: si la fecha es el último día del bloque de color (jueves), casilla "Esta entrega reemplaza la del viernes": color, etiqueta y entryDate (días en estante) pasan al viernes siguiente; Lot.receivedDate guarda la fecha real. `getNextColorBlockStart` en utils. Venta tardía/Excel usan receivedDate para saber si el lote ya había llegado. getWeeksInStore ya no da negativos.

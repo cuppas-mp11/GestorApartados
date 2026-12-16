@@ -105,7 +105,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
   // ayuda a leerlo de un vistazo).
   // En una venta con fecha anterior, solo cuentan los lotes que ya habían llegado ese día.
   const lotsForCodeOn = (code: string, dateStr: string): Lot[] =>
-    getCandidateLotsForCode(code, lots).filter((l) => l.quantityRemaining > 0 && getLocalDateStr(l.entryDate) <= dateStr);
+    getCandidateLotsForCode(code, lots).filter((l) => l.quantityRemaining > 0 && (dateStr >= todayStr || getLocalDateStr(l.receivedDate || l.entryDate) <= dateStr));
   const lotsForCode = (code: string): Lot[] => lotsForCodeOn(code, effectiveDate);
 
   const changeSaleDate = (value: string) => {

@@ -97,7 +97,7 @@ export const getLotLabelForDate = (date: Date): string => {
 export const getCurrentLotLabel = (): string => getLotLabelForDate(new Date());
 
 export const getWeeksInStore = (entryDateISO: string): number => {
-  return Math.floor(calculateDaysPassed(entryDateISO) / 7);
+  return Math.max(0, Math.floor(calculateDaysPassed(entryDateISO) / 7));
 };
 
 // Umbrales de rotación: 0-4 semanas = reciente, 5-7 = vigilar, 8+ = rebajar ya.
@@ -181,6 +181,18 @@ export const formatLotColorCode = (entryDateISO: string): string => {
 };
 
 // Etiqueta completa de un lote nuevo: "ROSADO 23/10".
+// Si `date` cae en el ÚLTIMO día de su bloque de color (ej. jueves, cuando los bloques van de
+// viernes a jueves), devuelve el primer día del bloque siguiente; si no, null.
+export const getNextColorBlockStart = (date: Date, settings: LotColorSettings): Date | null => {
+  const first = parseLocalDateInput(settings.firstLotDate);
+  first.setHours(0, 0, 0, 0);
+  const d = new Date(date); d.setHours(0, 0, 0, 0);
+  const days = Math.round((d.getTime() - first.getTime()) / 86400000);
+  if (((days % 7) + 7) % 7 !== 6) return null;
+  const next = new Date(d); next.setDate(next.getDate() + 1);
+  return next;
+};
+
 export const buildColorLotLabel = (entryDate: Date, settings: LotColorSettings): string => {
   const color = getLotColorForDate(entryDate, settings);
   const code = formatLotColorCode(entryDate.toISOString());

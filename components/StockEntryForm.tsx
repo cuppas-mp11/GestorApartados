@@ -4,7 +4,7 @@ import { GarmentPicker } from './GarmentPicker';
 import { InventoryItem, Lot, LotColorSettings } from '../types';
 import {
   generateId, parseLocalDateInput, formatCurrency, getLocalDateStr,
-  buildColorLotLabel, getLotColorForDate, getLotColorStyle, formatLotColorCode, isNoColorItem,
+  buildColorLotLabel, getLotColorForDate, getNextColorBlockStart, getLotColorStyle, formatLotColorCode, isNoColorItem,
 } from '../utils';
 
 interface StockEntryFormProps {
@@ -27,7 +27,12 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
 
   // Etiqueta nueva estilo "ROSADO 23/10" (color + fecha), según el ciclo
   // configurado en Lotes por color — reemplaza la vieja etiqueta "ENE03".
-  const entryDateObj = parseLocalDateInput(entryDate);
+  const [asNextBlock, setAsNextBlock] = useState(false);
+  const realDateObj = parseLocalDateInput(entryDate);
+  // Entrega en el último día del bloque (jueves): puede contar como la del viernes siguiente.
+  const nextBlockStart = getNextColorBlockStart(realDateObj, lotColorSettings);
+  const useNext = asNextBlock && !!nextBlockStart;
+  const entryDateObj = useNext ? nextBlockStart! : realDateObj;
   const label = buildColorLotLabel(entryDateObj, lotColorSettings);
   const color = getLotColorForDate(entryDateObj, lotColorSettings);
 
@@ -44,7 +49,8 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
       return;
     }
 
-    const chosenDate = parseLocalDateInput(entryDate).toISOString();
+    const chosenDate = entryDateObj.toISOString();
+    const realDate = realDateObj.toISOString();
     const noColorLabel = `SIN COLOR ${formatLotColorCode(chosenDate)}`;
     const newLots: Lot[] = validRows.map((r) => {
       const inv = inventory.find((i) => i.id === r.code)!;
@@ -54,6 +60,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
         code: inv.code,
         label: noColor ? noColorLabel : label,
         entryDate: chosenDate,
+        ...(useNext ? { receivedDate: realDate } : {}),
         quantityIn: r.quantity,
         quantityRemaining: r.quantity,
         note: note.trim(),
@@ -65,6 +72,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
     setRows([{ id: generateId(), code: '', quantity: 1 }]);
     setNote('');
     setEntryDate(getLocalDateStr());
+    setAsNextBlock(false);
     setIsOpen(false);
   };
 
@@ -155,9 +163,17 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                 type="date"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-bold"
                 value={entryDate}
-                onChange={(e) => setEntryDate(e.target.value)}
+                onChange={(e) => { setEntryDate(e.target.value); setAsNextBlock(false); }}
                 max={getLocalDateStr()}
               />
+              {nextBlockStart && (
+                <label className="mt-2 flex items-start gap-2 bg-[#c9a876]/10 border border-[#c9a876]/40 rounded-lg p-2.5 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={asNextBlock} onChange={(e) => setAsNextBlock(e.target.checked)} />
+                  <span className="text-[11px] font-bold text-[#8a6a3f] leading-snug">
+                    Esta entrega reemplaza la del viernes: usar el color de la semana siguiente y contar los días desde el viernes {nextBlockStart.getDate()}/{String(nextBlockStart.getMonth() + 1).padStart(2, '0')}.
+                  </span>
+                </label>
+              )}
             </div>
 
             <div>

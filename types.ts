@@ -57,6 +57,9 @@ export interface InventoryItem {
 export interface Lot {
   id: string;
   code: string;
+  // Si la mercancía llegó antes (ej. jueves) pero cuenta como la del viernes siguiente: la fecha real
+  // de llegada. `entryDate` guarda la fecha que cuenta (color, etiqueta y días en estante).
+  receivedDate?: string;
   label: string; // ej. "ENE03" (lotes viejos) o "ROSADO 23/10" (sistema de colores)
   entryDate: string; // ISO string
   quantityIn: number;
