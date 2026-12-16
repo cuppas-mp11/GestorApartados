@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { InventoryItem, Lot, LotColorSettings, Reservation } from '../types';
-import { formatCurrency, formatDate, calculateDaysPassed, getStockForCode, getReservedForCode, getLotColorStyle, getLotStage, getStageInfo, getEffectivePriceForLot, normalizeText } from '../utils';
+import { formatCurrency, formatDate, calculateDaysPassed, getStockForCode, getReservedForCode, getLotColorStyle, getLotStage, getStageInfo, getEffectivePriceForLot, normalizeText, isJewelry } from '../utils';
 
 interface InventoryCatalogTableProps {
   items: InventoryItem[];
@@ -79,16 +79,20 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
           (priceQ !== null && samePrice(i.basePrice, priceQ))
       );
     }
-    if (!sort) return list;
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    const value = (i: InventoryItem): string | number =>
-      sort.key === 'name' ? i.name : sort.key === 'category' ? (i.category || '') : sort.key === 'price' ? i.basePrice : sort.key === 'stock' ? getStockForCode(i.code, lots) : i.code;
-    // sort estable: lo que empata conserva el orden por código
-    return [...list].sort((a, b) => {
-      const va = value(a), vb = value(b);
-      const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : naturalCompare(String(va), String(vb));
-      return c * sign;
-    });
+    let out = list;
+    if (sort) {
+      const sign = sort.dir === 'asc' ? 1 : -1;
+      const value = (i: InventoryItem): string | number =>
+        sort.key === 'name' ? i.name : sort.key === 'category' ? (i.category || '') : sort.key === 'price' ? i.basePrice : sort.key === 'stock' ? getStockForCode(i.code, lots) : i.code;
+      // sort estable: lo que empata conserva el orden por código
+      out = [...list].sort((a, b) => {
+        const va = value(a), vb = value(b);
+        const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : naturalCompare(String(va), String(vb));
+        return c * sign;
+      });
+    }
+    // Joyas siempre al final del listado (aparecen igual si se busca su código).
+    return [...out.filter((i) => !isJewelry(i)), ...out.filter((i) => isJewelry(i))];
   }, [sortedItems, search, sort, lots]);
 
   // Lotes vigentes: los que todavía tienen prendas. Se agrupan por etiqueta ("ROSADO 23/10").

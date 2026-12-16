@@ -190,3 +190,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 
 ## v40 — Entrega en jueves que reemplaza la del viernes
 - StockEntryForm: si la fecha es el último día del bloque de color (jueves), casilla "Esta entrega reemplaza la del viernes": color, etiqueta y entryDate (días en estante) pasan al viernes siguiente; Lot.receivedDate guarda la fecha real. `getNextColorBlockStart` en utils. Venta tardía/Excel usan receivedDate para saber si el lote ya había llegado. getWeeksInStore ya no da negativos.
+
+## v41 — Joyas al final del catálogo
+- InventoryCatalogTable: joyas (isJewelry) siempre al final del listado, también con orden por columna; se ven si se busca su código.
