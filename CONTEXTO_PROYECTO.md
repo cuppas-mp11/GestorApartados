@@ -184,3 +184,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - addSale: si ya existe cierre de ese día, se anota lateSalesCount/Total/Cash (increment) y se borra seenAt para que la admin lo vea. El cierre original no cambia; el efectivo tardío explica el sobrante de caja.
 - PastSalesImportPanel (admin, sección Ventas): hoja "Ventas" del Excel, vista previa con errores por fila, importId + "Deshacer carga" (anula las ventas). Las cargas NO tocan los cierres.
 - Plantilla: Plantilla_ventas_pasadas.xlsx. Sin reglas Firebase nuevas.
+
+## v39 — Calendario de colores
+- components/ColorCalendar.tsx: botón sobre "Lotes" en Inventario ("sigue ROJO 25/12") y ventana con las próximas 12 semanas (color, rango, fecha límite para tener etiquetas listas = 7 días antes). Usa la misma regla que getLotColorForDate (bloques de 7 días desde firstLotDate).

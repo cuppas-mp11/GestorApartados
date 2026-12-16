@@ -47,6 +47,7 @@ import { Stats } from './components/Stats';
 import { InventoryManager } from './components/InventoryManager';
 import { StockEntryForm } from './components/StockEntryForm';
 import { LotsPanel } from './components/LotsPanel';
+import { ColorCalendar } from './components/ColorCalendar';
 import { CustomerManager } from './components/CustomerManager';
 import { CustomerBalances } from './components/CustomerBalances';
 import { ExportMenu } from './components/ExportMenu';
@@ -2173,6 +2174,7 @@ const App: React.FC = () => {
                 {role === 'admin' && (
                   <StockEntryForm inventory={inventory} onSubmit={addStockEntry} lotColorSettings={lotColorSettings} />
                 )}
+                <ColorCalendar settings={lotColorSettings} />
                 <LotsPanel
                   inventory={inventory}
                   lots={lots}
