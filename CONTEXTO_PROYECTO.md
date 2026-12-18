@@ -193,3 +193,10 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 
 ## v41 — Joyas al final del catálogo
 - InventoryCatalogTable: joyas (isJewelry) siempre al final del listado, también con orden por columna; se ven si se busca su código.
+
+## v42 — Ventas web (solo admin)
+- Colecciones webSales / webItems / webSettings (reglas admin-only, Paso 21). Listeners solo con role==='admin' (efecto de Fase 3). Página 'web' en Sidebar (sección Administradora).
+- components/WebSalesPage.tsx: pestañas Ventas (formulario con prendas del catálogo web, envío none/included, pago combinado, datos de clienta opcionales sin guardar como clienta), Catálogo web (códigos terminan en "w", costo opcional), Costos web (por prenda, por pedido, comisión vendedora web 0%).
+- utils: calculateWebProfitability (costo prenda = item.cost o Precio por prenda de tienda; tarjeta/IVA con FinanceSettings), getWebSaleTotal.
+- Finanzas: fila "Ventas en línea" y suma a GANANCIA FINAL; Excel con 4 filas web. ClosingView (solo admin vía ClosingsPanel): bloque "Ventas en línea" y "Tienda + web". NO se agrega a dailyClosings ni al PDF (la vendedora los lee/genera).
+- Sin descuento de inventario de tienda.

@@ -28,7 +28,7 @@ import {
   Sale,
   SaleStatus,
   StockAllocation,
-  CreditTransaction, ReturnRecord, ReturnItem,
+  CreditTransaction, ReturnRecord, ReturnItem, WebItem, WebSale, WebSettings,
   DailyClosing,
   CashPurchase,
   ReservationRenewal,
@@ -47,6 +47,7 @@ import { Stats } from './components/Stats';
 import { InventoryManager } from './components/InventoryManager';
 import { StockEntryForm } from './components/StockEntryForm';
 import { LotsPanel } from './components/LotsPanel';
+import { WebSalesPage } from './components/WebSalesPage';
 import { ColorCalendar } from './components/ColorCalendar';
 import { CustomerManager } from './components/CustomerManager';
 import { CustomerBalances } from './components/CustomerBalances';
@@ -105,7 +106,7 @@ import {
   normalizeSale,
   getLocalDateStr,
   isSameLocalDay,
-  DEFAULT_LOT_COLOR_SETTINGS, normalizeText } from './utils';
+  DEFAULT_LOT_COLOR_SETTINGS, DEFAULT_WEB_SETTINGS, getWebSaleTotal, normalizeText } from './utils';
 
 const RESERVATIONS_COLLECTION = 'reservations';
 const INVENTORY_COLLECTION = 'inventory';
@@ -114,6 +115,10 @@ const LOTS_COLLECTION = 'lots';
 const SALES_COLLECTION = 'sales';
 const CREDIT_LEDGER_COLLECTION = 'creditLedger';
 const RETURNS_COLLECTION = 'returns';
+const WEB_SALES_COLLECTION = 'webSales';
+const WEB_ITEMS_COLLECTION = 'webItems';
+const WEB_SETTINGS_DOC = 'main';
+const WEB_SETTINGS_COLLECTION = 'webSettings';
 const LEGACY_LOT_PREFIX = '__legacy__';
 const DAILY_CLOSINGS_COLLECTION = 'dailyClosings';
 const CASH_PURCHASES_COLLECTION = 'cashPurchases';
@@ -148,6 +153,10 @@ const App: React.FC = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [creditLedger, setCreditLedger] = useState<CreditTransaction[]>([]);
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  // Ventas en línea: solo la administradora las lee (ver GUIA_FIREBASE.md, Paso 21).
+  const [webSales, setWebSales] = useState<WebSale[]>([]);
+  const [webItems, setWebItems] = useState<WebItem[]>([]);
+  const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
   const pendingReturnsCount = returns.reduce((n, r) => n + r.items.filter((i) => i.status === 'PENDING_REVIEW').length, 0);
   const [closings, setClosings] = useState<DailyClosing[]>([]);
   const [renewalNotice, setRenewalNotice] = useState<{ res: Reservation; renewal: ReservationRenewal } | null>(null);
@@ -348,8 +357,27 @@ const App: React.FC = () => {
       setExpenseTemplates([]);
       setExpenses([]);
       setFinanceSettings(DEFAULT_FINANCE_SETTINGS);
+      setWebSales([]);
+      setWebItems([]);
+      setWebSettings(DEFAULT_WEB_SETTINGS);
       return;
     }
+
+    const unsubWebSales = onSnapshot(
+      collection(db, WEB_SALES_COLLECTION),
+      (snapshot) => setWebSales((snapshot.docs.map((d) => d.data() as WebSale)).sort((a, b) => b.correlative - a.correlative)),
+      (error) => console.error('Error leyendo ventas web:', error)
+    );
+    const unsubWebItems = onSnapshot(
+      collection(db, WEB_ITEMS_COLLECTION),
+      (snapshot) => setWebItems(snapshot.docs.map((d) => d.data() as WebItem)),
+      (error) => console.error('Error leyendo catálogo web:', error)
+    );
+    const unsubWebSettings = onSnapshot(
+      doc(db, WEB_SETTINGS_COLLECTION, WEB_SETTINGS_DOC),
+      (snap) => setWebSettings(snap.exists() ? { ...DEFAULT_WEB_SETTINGS, ...(snap.data() as WebSettings) } : DEFAULT_WEB_SETTINGS),
+      (error) => console.error('Error leyendo costos web:', error)
+    );
 
     const unsubGarmentPrices = onSnapshot(
       doc(db, SETTINGS_COLLECTION, GARMENT_PRICE_DOC_ID),
@@ -387,6 +415,9 @@ const App: React.FC = () => {
       unsubExpenseTemplates();
       unsubExpenses();
       unsubSettings();
+      unsubWebSales();
+      unsubWebItems();
+      unsubWebSettings();
     };
   }, [user, role]);
 
@@ -1463,6 +1494,32 @@ const App: React.FC = () => {
     }
   };
 
+  // ---- Ventas web (solo admin) ----
+  const addWebSale = async (draft: Omit<WebSale, 'id' | 'correlative' | 'createdByEmail' | 'status'>) => {
+    if (role !== 'admin') return;
+    const id = generateId();
+    const correlative = webSales.length > 0 ? Math.max(...webSales.map((w) => w.correlative)) + 1 : 1;
+    const sale: WebSale = { ...draft, id, correlative, createdByEmail: user?.email || 'desconocido', status: 'COMPLETED' };
+    await setDoc(doc(db, WEB_SALES_COLLECTION, id), sale);
+  };
+  const cancelWebSale = async (id: string) => {
+    if (role !== 'admin') return;
+    await updateDoc(doc(db, WEB_SALES_COLLECTION, id), { status: 'CANCELLED', cancelledAt: new Date().toISOString(), cancelledByEmail: user?.email || 'desconocido' });
+  };
+  const saveWebItem = async (item: WebItem) => {
+    if (role !== 'admin') return;
+    const clean = JSON.parse(JSON.stringify(item)) as WebItem; // quita campos undefined
+    await setDoc(doc(db, WEB_ITEMS_COLLECTION, item.id), clean);
+  };
+  const deleteWebItem = async (id: string) => {
+    if (role !== 'admin') return;
+    await deleteDoc(doc(db, WEB_ITEMS_COLLECTION, id));
+  };
+  const saveWebSettings = async (s: WebSettings) => {
+    if (role !== 'admin') return;
+    await setDoc(doc(db, WEB_SETTINGS_COLLECTION, WEB_SETTINGS_DOC), { ...s, updatedByEmail: user?.email || 'desconocido', updatedAt: new Date().toISOString() });
+  };
+
   // Deshacer una carga de ventas pasadas desde Excel: anula todas las ventas de esa carga
   // (el stock vuelve a sus lotes).
   const undoSalesImport = async (importId: string) => {
@@ -1880,6 +1937,7 @@ const App: React.FC = () => {
     inventario: 'Inventario',
     clientes: 'Clientes',
     devoluciones: 'Devoluciones',
+    web: 'Ventas web',
     finanzas: 'Finanzas',
     ajustes: 'Ajustes',
   };
@@ -2084,7 +2142,7 @@ const App: React.FC = () => {
                   <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest">Resumen</h2>
                   <SalesExportMenu sales={sales} aliases={aliases} />
                 </div>
-                <ClosingsPanel closings={closings} sales={sales} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
+                <ClosingsPanel closings={closings} sales={sales} webSales={webSales} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
                 <SalesStats sales={sales} />
                 <TodaySalesHistory sales={sales} role={role} onCancelSale={cancelSale} onEditSale={setEditingSale} />
               </div>
@@ -2195,6 +2253,27 @@ const App: React.FC = () => {
           )}
 
           {/* ---------------- PÁGINA: COMPRAS (caja chica) ---------------- */}
+          {page === 'web' && (
+            role !== 'admin' ? (
+              <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center">
+                <p className="text-sm font-bold text-slate-400">Esta sección es solo para administradores.</p>
+              </div>
+            ) : (
+              <WebSalesPage
+                webSales={webSales}
+                webItems={webItems}
+                webSettings={webSettings}
+                aliases={aliases}
+                storeCatalog={inventory}
+                onAddSale={addWebSale}
+                onCancelSale={cancelWebSale}
+                onSaveItem={saveWebItem}
+                onDeleteItem={deleteWebItem}
+                onSaveSettings={saveWebSettings}
+              />
+            )
+          )}
+
           {page === 'compras' && (
             <PurchasesPanel
               purchases={purchases}
@@ -2256,6 +2335,8 @@ const App: React.FC = () => {
                     purchases={purchases}
                     writeOffs={creditLedger}
                     returns={returns}
+                    webSales={webSales}
+                    webSettings={webSettings}
                     categories={expenseCategories}
                     garmentPrices={garmentPrices}
                     settings={financeSettings}

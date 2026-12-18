@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { UserRole } from '../types';
 
-export type Page = 'inicio' | 'apartados' | 'compras' | 'ventas' | 'inventario' | 'clientes' | 'devoluciones' | 'finanzas' | 'ajustes';
+export type Page = 'inicio' | 'apartados' | 'compras' | 'ventas' | 'inventario' | 'clientes' | 'devoluciones' | 'web' | 'finanzas' | 'ajustes';
 
 interface NavItem {
   id: Page;
@@ -98,6 +98,17 @@ const adminNavItem: NavItem = {
   ),
 };
 
+// Solo visible para admin — ventas en línea (la vendedora no las ve).
+const webNavItem: NavItem = {
+  id: 'web',
+  label: 'Ventas web',
+  icon: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
+    </svg>
+  ),
+};
+
 // Solo visible para admin — incluye el reinicio de datos de prueba.
 const adminSettingsNavItem: NavItem = {
   id: 'ajustes',
@@ -151,12 +162,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ page, setPage, role, isOpen, o
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
-          {[...navItems, ...(role === 'admin' ? [adminNavItem, adminSettingsNavItem] : [])].map((item) => {
-            const isAdminItem = item.id === 'finanzas' || item.id === 'ajustes';
+          {[...navItems, ...(role === 'admin' ? [webNavItem, adminNavItem, adminSettingsNavItem] : [])].map((item) => {
+            const isAdminItem = item.id === 'web' || item.id === 'finanzas' || item.id === 'ajustes';
             return (
               <React.Fragment key={item.id}>
                 {/* Separador: lo de abajo solo lo ve la administradora */}
-                {item.id === 'finanzas' && (
+                {item.id === 'web' && (
                   <div className="pt-3 pb-1 px-3">
                     <div className="border-t border-slate-200" />
                     <p className="text-[9px] font-black text-[#8c3a4b]/70 uppercase tracking-widest mt-2.5">Administradora</p>

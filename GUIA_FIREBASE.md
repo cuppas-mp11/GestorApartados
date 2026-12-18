@@ -864,3 +864,31 @@ Para que la pantalla **Devoluciones** funcione hay que agregar una regla nueva e
 3. Toca **Publicar**.
 
 Qué significa: cualquier persona con sesión puede ver y registrar devoluciones, pero solo la administradora puede decidir qué pasa con la prenda (volver al inventario o desecharla). Nadie puede borrarlas.
+
+---
+
+## Paso 21: Ventas web (⚠️ requiere agregar reglas)
+
+Las ventas en línea son **solo para la administradora**: la vendedora no puede leerlas ni escribirlas. Para eso hay que agregar estas reglas en Firebase (sitio de pruebas primero y luego el real):
+
+1. Firebase → **Firestore Database** → pestaña **Reglas**.
+2. Junto a las demás (por ejemplo debajo de `match /returns/{id} { ... }`), pega este bloque:
+
+```
+    match /webSales/{id} {
+      allow read, write: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
+    match /webItems/{id} {
+      allow read, write: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
+    match /webSettings/{id} {
+      allow read, write: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
+```
+
+3. Toca **Publicar**.
+
+Qué significa: ventas web, catálogo web y costos web quedan bloqueados para cualquier cuenta que no sea administradora, aunque intente leerlos por otro medio.

@@ -1,17 +1,18 @@
 import React from 'react';
-import { DailyClosing, Sale, SaleStatus } from '../types';
-import { formatCurrency, formatDate, getCashStatus, getDisplayName, getSaleTotal, getDailySequenceMap, isSameLocalDay, paymentMethodLabel, PAYMENT_METHODS } from '../utils';
+import { DailyClosing, Sale, SaleStatus, WebSale } from '../types';
+import { getWebSaleTotal, formatCurrency, formatDate, getCashStatus, getDisplayName, getSaleTotal, getDailySequenceMap, isSameLocalDay, paymentMethodLabel, PAYMENT_METHODS } from '../utils';
 
 interface ClosingViewProps {
   closing: DailyClosing;
   aliases: Record<string, string>;
+  webSales?: WebSale[]; // ventas en línea: SOLO se pasan cuando quien mira es la administradora
   sales?: Sale[]; // para mostrar el detalle de ventas del día (lo mismo que trae el PDF)
   onClose: () => void;
 }
 
 // Vista (solo lectura) de un cierre del día, con el diseño del sistema.
 // Es lo mismo que trae el PDF, pero se lee en pantalla sin descargar nada.
-export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, sales, onClose }) => {
+export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, sales, webSales, onClose }) => {
   const cash = getCashStatus(c);
   const daySales = (sales || []).filter((s) => isSameLocalDay(s.date, c.date)).sort((a, b) => a.correlative - b.correlative);
   const seq = getDailySequenceMap(daySales);
@@ -67,6 +68,19 @@ export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, s
               </div>
             )}
           </div>
+
+          {(() => {
+            const web = (webSales || []).filter((w) => w.status === 'COMPLETED' && isSameLocalDay(w.date, c.date));
+            if (web.length === 0) return null;
+            const webTotal = web.reduce((a, w) => a + getWebSaleTotal(w), 0);
+            return (
+              <div className="rounded-xl border border-[#8c3a4b]/25 bg-[#8c3a4b]/5 px-3 py-2.5">
+                <p className="text-[10px] font-black text-[#8c3a4b] uppercase tracking-widest">Ventas en línea · solo administradora</p>
+                <div className="flex justify-between text-sm mt-1"><span className="font-bold text-slate-600">{web.length} venta(s) web (no entran a la caja de la tienda)</span><span className="font-black text-slate-800">{formatCurrency(webTotal)}</span></div>
+                <div className="flex justify-between text-sm border-t border-[#8c3a4b]/15 mt-1.5 pt-1.5"><span className="font-black text-slate-700 uppercase">Tienda + web</span><span className="font-black text-[#1a8a72]">{formatCurrency(c.totalSold - (c.returnsTotal || 0) + webTotal)}</span></div>
+              </div>
+            );
+          })()}
 
           <div className="border-2 border-[#2bb297]/30 rounded-xl overflow-hidden">
             <p className="text-[10px] font-black text-white uppercase tracking-widest bg-[#2bb297] px-3 py-2">Cierre de caja chica (efectivo)</p>

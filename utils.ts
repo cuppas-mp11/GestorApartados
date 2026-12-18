@@ -1,7 +1,7 @@
 import {
   CashPurchase, DailyClosing, Reservation, ReservationStatus, Lot, Sale, SaleItem, SalePayment, PaymentMethod, Customer,
   GarmentPriceEntry, Expense, ExpenseCategoryItem, ExpenseTemplate,
-  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord,
+  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings,
 } from './types';
 
 // Plazo de vencimiento centralizado (antes estaba repetido en 3 archivos distintos)
@@ -714,3 +714,61 @@ export const getCashStatus = (closing: Pick<DailyClosing, 'difference'>): { labe
 // Para buscar sin importar mayúsculas ni tildes: "calzon" encuentra "Calzón", "ano" encuentra "año".
 export const normalizeText = (s: string): string =>
   (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// ---- Ventas en línea (solo administradora) ----
+export const DEFAULT_WEB_SETTINGS: WebSettings = {
+  vendorCommissionPercent: 0,
+  perItemCosts: [],
+  perOrderCosts: [],
+};
+
+export const getWebSaleItemsTotal = (s: WebSale): number =>
+  s.items.reduce((a, i) => a + i.pricePerUnit * i.quantity - (i.discount || 0), 0);
+// Lo que la clienta paga en total: prendas + envío incluido (si lo hay).
+export const getWebSaleTotal = (s: WebSale): number => getWebSaleItemsTotal(s) + (s.shippingMode === 'included' ? s.shippingCharged || 0 : 0);
+export const getWebSalesInRange = (sales: WebSale[], start: string, end: string): WebSale[] =>
+  sales.filter((s) => s.status === 'COMPLETED' && isDateInRange(s.date, start, end));
+
+export interface WebProfitability {
+  salesCount: number;
+  itemsSold: number;
+  revenue: number; // prendas + envío cobrado
+  shippingIncome: number;
+  cogsGarment: number;
+  cogsItemCosts: number;
+  cogsOrderCosts: number;
+  shippingCost: number;
+  cardTotal: number;
+  transferTotal: number;
+  cardFee: number;
+  invoiceTax: number;
+  netProfit: number;
+  commission: number;
+  profitAfterCommission: number;
+}
+
+export const calculateWebProfitability = (
+  sales: WebSale[],
+  garmentPrices: GarmentPriceEntry[],
+  finance: FinanceSettings,
+  web: WebSettings
+): WebProfitability => {
+  const itemsSold = sales.reduce((a, s) => a + s.items.reduce((x, i) => x + i.quantity, 0), 0);
+  const shippingIncome = sales.reduce((a, s) => a + (s.shippingMode === 'included' ? s.shippingCharged || 0 : 0), 0);
+  const revenue = sales.reduce((a, s) => a + getWebSaleTotal(s), 0);
+  const cogsGarment = sales.reduce(
+    (a, s) => a + s.items.reduce((x, i) => x + i.quantity * (i.cost !== undefined ? i.cost : getGarmentPriceForDate(garmentPrices, s.date)), 0),
+    0
+  );
+  const cogsItemCosts = itemsSold * getUnitCostsTotal(web.perItemCosts || []);
+  const cogsOrderCosts = sales.length * getUnitCostsTotal(web.perOrderCosts || []);
+  const shippingCost = sales.reduce((a, s) => a + (s.shippingMode === 'included' ? s.shippingCost || 0 : 0), 0);
+  const payTotal = (m: PaymentMethod) => sales.reduce((a, s) => a + s.payments.filter((p) => p.method === m).reduce((x, p) => x + p.amount, 0), 0);
+  const cardTotal = payTotal('card');
+  const transferTotal = payTotal('transfer');
+  const cardFee = cardTotal * ((finance.cardCommissionPercent || 0) / 100);
+  const invoiceTax = (cardTotal + transferTotal) * ((finance.invoiceTaxPercent || 0) / 100);
+  const netProfit = revenue - cogsGarment - cogsItemCosts - cogsOrderCosts - shippingCost - cardFee - invoiceTax;
+  const commission = netProfit > 0 ? netProfit * ((web.vendorCommissionPercent || 0) / 100) : 0;
+  return { salesCount: sales.length, itemsSold, revenue, shippingIncome, cogsGarment, cogsItemCosts, cogsOrderCosts, shippingCost, cardTotal, transferTotal, cardFee, invoiceTax, netProfit, commission, profitAfterCommission: netProfit - commission };
+};

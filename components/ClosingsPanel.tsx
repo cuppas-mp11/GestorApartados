@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DailyClosing, Sale, UserRole } from '../types';
+import { DailyClosing, Sale, UserRole, WebSale } from '../types';
 import { formatCurrency, formatDate, getCashStatus, getDisplayName, isSameLocalDay, PAYMENT_METHODS } from '../utils';
 import { ClosingView, EyeIcon } from './ClosingView';
 import { buildDayReportPdf, dayReportFileName, downloadPdf } from '../reportPdf';
@@ -7,6 +7,7 @@ import { buildDayReportPdf, dayReportFileName, downloadPdf } from '../reportPdf'
 interface ClosingsPanelProps {
   closings: DailyClosing[];
   sales: Sale[];
+  webSales?: WebSale[]; // solo la administradora las recibe
   aliases: Record<string, string>;
   role: UserRole | null;
   onMarkSeen: (closing: DailyClosing) => void;
@@ -14,7 +15,7 @@ interface ClosingsPanelProps {
 
 // Para la administradora: cierres del día enviados por la vendedora, con el
 // cuadre de efectivo. Los que aún no ha revisado salen marcados como NUEVO.
-export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, aliases, role, onMarkSeen }) => {
+export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, webSales = [], aliases, role, onMarkSeen }) => {
   const [expanded, setExpanded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<DailyClosing | null>(null);
@@ -119,7 +120,7 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, a
           );
         })}
       </div>
-      {viewing && <ClosingView closing={viewing} sales={sales} aliases={aliases} onClose={() => setViewing(null)} />}
+      {viewing && <ClosingView closing={viewing} sales={sales} webSales={webSales} aliases={aliases} onClose={() => setViewing(null)} />}
     </div>
   );
 };

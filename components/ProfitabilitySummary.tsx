@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { downloadStyledExcel, Cell } from '../excelStyle';
-import { Sale, Expense, CashPurchase, CreditTransaction, ExpenseCategoryItem, GarmentPriceEntry, FinanceSettings, ReturnRecord } from '../types';
+import { Sale, Expense, CashPurchase, CreditTransaction, ExpenseCategoryItem, GarmentPriceEntry, FinanceSettings, ReturnRecord, WebSale, WebSettings } from '../types';
 import {
   formatCurrency,
   formatDate,
@@ -14,6 +14,9 @@ import {
   getExpenseCategoryLabel,
   getDisplayName,
   getGarmentPriceForDate,
+  getWebSalesInRange,
+  calculateWebProfitability,
+  DEFAULT_WEB_SETTINGS,
 } from '../utils';
 
 interface ProfitabilitySummaryProps {
@@ -22,6 +25,8 @@ interface ProfitabilitySummaryProps {
   purchases: CashPurchase[];
   writeOffs: CreditTransaction[]; // saldos a favor dados de baja (pasan a ingreso)
   returns?: ReturnRecord[];
+  webSales?: WebSale[];
+  webSettings?: WebSettings;
   categories: ExpenseCategoryItem[];
   garmentPrices: GarmentPriceEntry[];
   settings: FinanceSettings;
@@ -35,7 +40,7 @@ const firstOfMonthStr = () => {
 };
 
 export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
-  sales, expenses, purchases, writeOffs, returns = [], categories, garmentPrices, settings, aliases,
+  sales, expenses, purchases, writeOffs, returns = [], webSales = [], webSettings = DEFAULT_WEB_SETTINGS, categories, garmentPrices, settings, aliases,
 }) => {
   const [start, setStart] = useState(firstOfMonthStr());
   const [end, setEnd] = useState(todayStr());
@@ -68,7 +73,9 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
   const returnAdj = -returnsRevenue + recoveredCost - damageLoss;
   const returnCommissionAdj = returnAdj * ((settings.vendorCommissionPercent || 0) / 100);
   const profitAfterCommission = breakdown.profitAfterCommission + returnAdj - returnCommissionAdj;
-  const finalProfit = profitAfterCommission + writeOffTotal - expensesTotal;
+  // Ventas en línea: línea aparte, con sus propios costos y comisión (0% por ahora).
+  const web = calculateWebProfitability(getWebSalesInRange(webSales, start, end), garmentPrices, settings, webSettings);
+  const finalProfit = profitAfterCommission + web.profitAfterCommission + writeOffTotal - expensesTotal;
 
   // Precio(s) por prenda usados en este rango (normalmente uno; varios si el precio cambió dentro del periodo)
   const pricesUsed = Array.from(new Set(rangeSales.map((s) => getGarmentPriceForDate(garmentPrices, s.date))));
@@ -95,6 +102,10 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
       ['GANANCIA NETA (base de comisión)', breakdown.netProfit],
       [`Comisión de vendedora (${settings.vendorCommissionPercent}%)`, -breakdown.vendorCommission],
       ['Ganancia después de comisión', breakdown.profitAfterCommission],
+      ['Ventas en línea: ingresos', web.revenue],
+      ['Ventas en línea: costos (ropa, empaque, envío, tarjeta, IVA)', -(web.revenue - web.netProfit)],
+      [`Ventas en línea: comisión (${webSettings.vendorCommissionPercent || 0}%)`, -web.commission],
+      ['Ventas en línea: ganancia', web.profitAfterCommission],
       ['Abonos no reclamados (saldos dados de baja)', writeOffTotal],
       ['Gastos fijos/variables del periodo', -expensesTotal],
       ['GANANCIA FINAL', finalProfit],
@@ -114,7 +125,7 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
           {
             columns: [{ header: 'Concepto' }, { header: 'Monto', type: 'money' }],
             rows: chain,
-            emphasisRows: [8, 10, 13],
+            emphasisRows: [8, 10, 14, 17],
           },
         ],
       },
@@ -209,6 +220,15 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
         {recoveredCost > 0 && <Row label="Costo de prendas reingresadas" value={recoveredCost} sub="Volvieron al inventario" positive />}
         {damageLoss > 0 && <Row label="Pérdida por prendas dañadas" value={-damageLoss} sub="Desechadas por la administradora" />}
         <Row label="Ganancia después de comisión" value={profitAfterCommission} bold />
+        {(web.salesCount > 0 || webSales.length > 0) && (
+          <>
+            <Row label="Ventas en línea" value={web.profitAfterCommission} bold sub={`${web.salesCount} venta(s) · ${web.itemsSold} prenda(s) · ingresos ${formatCurrency(web.revenue)}`} positive />
+            <p className="text-[9px] text-slate-400 font-bold px-3 -mt-1">
+              Costo ropa {formatCurrency(web.cogsGarment)} · empaque {formatCurrency(web.cogsItemCosts + web.cogsOrderCosts)} · envío {formatCurrency(web.shippingCost)} · tarjeta/IVA {formatCurrency(web.cardFee + web.invoiceTax)}
+              {web.commission > 0 ? ` · comisión ${formatCurrency(web.commission)}` : ''}
+            </p>
+          </>
+        )}
         {writeOffTotal > 0 && <Row label="Abonos no reclamados" value={writeOffTotal} sub="Saldos a favor dados de baja" positive />}
         <Row label="Gastos del periodo" value={-expensesTotal} sub={`${rangeExpenses.length} registro(s)${rangePurchases.length > 0 ? ` + ${rangePurchases.length} compra(s) de caja chica` : ''}`} />
         <Row label="GANANCIA FINAL" value={finalProfit} bold big divider />

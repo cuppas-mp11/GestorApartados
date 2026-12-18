@@ -508,3 +508,62 @@ export interface ReturnRecord {
   saleId?: string;
   createdByEmail: string;
 }
+
+// ---- Ventas en línea (solo administradora) ----
+// Todo esto vive en colecciones propias (webItems, webSales, webSettings) cuyas reglas de
+// Firebase solo permiten leer/escribir a la administradora: la vendedora no puede verlas
+// ni por la app ni por ningún otro medio. No tocan el inventario ni los cierres de la tienda.
+export interface WebItem {
+  id: string;
+  code: string; // termina en "w" (ej. BLU-60w) para no confundirlo con el de tienda
+  name: string;
+  price: number; // precio web
+  cost?: number; // costo de la prenda; si falta se usa el "Precio por prenda" de la tienda
+  createdAt: string;
+}
+
+export interface WebSaleItem {
+  id: string;
+  itemId?: string;
+  code: string;
+  name: string;
+  quantity: number;
+  pricePerUnit: number;
+  discount: number; // Q total de la línea
+  cost?: number; // costo por prenda guardado al vender (si el catálogo web lo tenía)
+}
+
+export interface WebSale {
+  id: string;
+  correlative: number;
+  date: string; // ISO
+  items: WebSaleItem[];
+  payments: SalePayment[];
+  // Envío: 'none' = sin envío / lo paga la clienta directo al mensajero (no afecta finanzas);
+  // 'included' = la clienta pagó el envío junto con la compra (shippingCharged) y la tienda
+  // le paga a la mensajería (shippingCost).
+  shippingMode: 'none' | 'included';
+  shippingCharged: number;
+  shippingCost: number;
+  // Datos de la clienta (solo se ven en este registro; no se guardan como clienta).
+  customerName?: string;
+  phone?: string;
+  address?: string;
+  department?: string;
+  trackingNumber?: string;
+  note?: string;
+  status: 'COMPLETED' | 'CANCELLED';
+  createdByEmail: string;
+  cancelledAt?: string;
+  cancelledByEmail?: string;
+}
+
+export interface WebSettings {
+  // % de comisión de vendedora sobre la ganancia neta de ventas web (0 por ahora).
+  vendorCommissionPercent: number;
+  // Costos por cada prenda web vendida (ej. planchado) y por cada pedido (ej. bolsa web, caja).
+  perItemCosts: UnitCostItem[];
+  perOrderCosts: UnitCostItem[];
+  updatedByEmail?: string;
+  updatedAt?: string;
+}
