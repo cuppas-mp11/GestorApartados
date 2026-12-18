@@ -202,3 +202,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Sin descuento de inventario de tienda.
 
 - v43: Ventas web: envío con textos claros (la clienta paga X, la mensajería cobra Y; total = prendas + envío) y selector de pago igual al de tienda (EF/TC/DEP + Pago combinado).
+
+- v44: Ventas web: envío con un solo campo (lo que cobra la mensajería = suma al total); pestaña "Saldos a favor" web (coleccion webCredits, regla nueva en Paso 21), método "Saldo a favor" en venta web (único y combinado, transacción en addWebSale; anular restaura); tarjeta roja "Venta web" en Inicio solo admin que abre el formulario.

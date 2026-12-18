@@ -558,6 +558,26 @@ export interface WebSale {
   cancelledByEmail?: string;
 }
 
+// Saldo a favor de ventas web (ej. una clienta depositó de más por error). Solo para la
+// administradora; independiente de los saldos de la tienda.
+export interface WebCreditMovement {
+  id: string;
+  date: string;
+  type: 'ADD' | 'USED' | 'RESTORED' | 'SUBTRACT';
+  amount: number; // con signo: + suma al saldo, − lo resta
+  note?: string;
+  saleId?: string;
+  byEmail: string;
+}
+export interface WebCredit {
+  id: string;
+  name: string;
+  phone?: string;
+  balance: number;
+  createdAt: string;
+  movements: WebCreditMovement[];
+}
+
 export interface WebSettings {
   // % de comisión de vendedora sobre la ganancia neta de ventas web (0 por ahora).
   vendorCommissionPercent: number;

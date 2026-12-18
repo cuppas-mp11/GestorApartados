@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { WebItem, WebSale, WebSaleItem, WebSettings, SalePayment, PaymentMethod, UnitCostItem, InventoryItem } from '../types';
+import { WebCredit, WebItem, WebSale, WebSaleItem, WebSettings, SalePayment, PaymentMethod, UnitCostItem, InventoryItem } from '../types';
 import { formatCurrency, formatDate, generateId, getDisplayName, getLocalDateStr, getWebSaleItemsTotal, getWebSaleTotal, getWebSalesInRange, paymentMethodLabel, normalizeText } from '../utils';
 import { confirmDialog } from './ConfirmDialog';
 import { GarmentPicker } from './GarmentPicker';
@@ -15,15 +15,19 @@ interface Props {
   onSaveItem: (item: WebItem) => Promise<void>;
   onDeleteItem: (id: string) => Promise<void>;
   onSaveSettings: (s: WebSettings) => Promise<void>;
+  webCredits: WebCredit[];
+  onAdjustCredit: (input: { id?: string; name: string; phone?: string; amount: number; note: string }) => Promise<void>;
+  startWithForm?: boolean; // viene del acceso rápido de Inicio
+  onFormConsumed?: () => void;
   storeCatalog: InventoryItem[]; // solo para crear "BLU-60w" a partir de "BLU-60"
 }
 
-const METHODS: PaymentMethod[] = ['cash', 'transfer', 'card', 'other'];
+const METHODS: PaymentMethod[] = ['cash', 'transfer', 'card', 'other', 'balance'];
 const num = (v: string) => { const n = parseFloat(v.replace(',', '.')); return isNaN(n) ? 0 : n; };
 const inputCls = 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium bg-white';
 const labelCls = 'block text-[10px] font-black text-slate-400 uppercase mb-1 ml-1 tracking-widest';
 
-type Tab = 'ventas' | 'catalogo' | 'costos';
+type Tab = 'ventas' | 'catalogo' | 'saldos' | 'costos';
 
 export const WebSalesPage: React.FC<Props> = (p) => {
   const [tab, setTab] = useState<Tab>('ventas');
@@ -34,20 +38,22 @@ export const WebSalesPage: React.FC<Props> = (p) => {
         <p className="text-[11px] font-bold text-[#8c3a4b]/70 uppercase tracking-widest">Solo administradora · independiente de la tienda</p>
       </div>
       <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit">
-        {([['ventas', 'Ventas'], ['catalogo', 'Catálogo web'], ['costos', 'Costos web']] as [Tab, string][]).map(([k, l]) => (
+        {([['ventas', 'Ventas'], ['catalogo', 'Catálogo web'], ['saldos', 'Saldos a favor'], ['costos', 'Costos web']] as [Tab, string][]).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`px-4 py-1.5 rounded-lg text-xs font-black transition ${tab === k ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{l}</button>
         ))}
       </div>
       {tab === 'ventas' && <SalesTab {...p} />}
       {tab === 'catalogo' && <CatalogTab {...p} />}
+      {tab === 'saldos' && <CreditsTab {...p} />}
       {tab === 'costos' && <CostsTab {...p} />}
     </div>
   );
 };
 
 // ---------------------------------------------------------------- VENTAS
-const SalesTab: React.FC<Props> = ({ webSales, webItems, aliases, onAddSale, onCancelSale }) => {
-  const [open, setOpen] = useState(false);
+const SalesTab: React.FC<Props> = ({ webSales, webItems, webCredits, aliases, onAddSale, onCancelSale, startWithForm, onFormConsumed }) => {
+  const [open, setOpen] = useState(!!startWithForm);
+  React.useEffect(() => { if (startWithForm) onFormConsumed?.(); }, []); // eslint-disable-line
   const [start, setStart] = useState(() => { const d = new Date(); return getLocalDateStr(new Date(d.getFullYear(), d.getMonth(), 1)); });
   const [end, setEnd] = useState(getLocalDateStr());
   const range = getWebSalesInRange(webSales, start, end);
@@ -98,20 +104,21 @@ const SalesTab: React.FC<Props> = ({ webSales, webItems, aliases, onAddSale, onC
           );
         })}
       </div>
-      {open && <SaleForm webItems={webItems} onClose={() => setOpen(false)} onAdd={onAddSale} />}
+      {open && <SaleForm webItems={webItems} webCredits={webCredits} onClose={() => setOpen(false)} onAdd={onAddSale} />}
     </div>
   );
 };
 
 interface Row { id: string; itemId: string; qty: number; price: string; discount: string }
 
-const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Props['onAddSale'] }> = ({ webItems, onClose, onAdd }) => {
+const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose: () => void; onAdd: Props['onAddSale'] }> = ({ webItems, webCredits, onClose, onAdd }) => {
   const todayStr = getLocalDateStr();
   const [date, setDate] = useState(todayStr);
   const [rows, setRows] = useState<Row[]>([{ id: generateId(), itemId: '', qty: 1, price: '', discount: '' }]);
   const [shipMode, setShipMode] = useState<'none' | 'included'>('none');
-  const [shipCharged, setShipCharged] = useState('');
   const [shipCost, setShipCost] = useState('');
+  const [balCredit, setBalCredit] = useState<string>(''); // id del saldo usado (pago único con saldo)
+  const [combCredit, setCombCredit] = useState<string>('');
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [combined, setCombined] = useState(false);
   const [camounts, setCamounts] = useState<Partial<Record<PaymentMethod, string>>>({});
@@ -129,7 +136,7 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
 
   const lineTotal = (r: Row) => Math.max(0, num(r.price) * r.qty - num(r.discount));
   const itemsTotal = rows.reduce((a, r) => a + (r.itemId ? lineTotal(r) : 0), 0);
-  const charged = shipMode === 'included' ? num(shipCharged) : 0;
+  const charged = shipMode === 'included' ? num(shipCost) : 0;
   const due = itemsTotal + charged;
   const combinedTotal = METHODS.reduce((a, m) => a + (camounts[m] !== undefined ? num(camounts[m]!) : 0), 0);
 
@@ -143,28 +150,43 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
     const valid = rows.filter((r) => r.itemId);
     if (valid.length === 0) { setError('Agrega al menos una prenda.'); return; }
     if (due <= 0) { setError('El total de la venta debe ser mayor a 0.'); return; }
-    let payList: { method: PaymentMethod; amount: number }[];
+    let payList: { method: PaymentMethod; amount: number; customerId?: string; customerName?: string }[];
     if (combined) {
-      payList = METHODS.filter((m) => camounts[m] !== undefined && num(camounts[m]!) > 0).map((m) => ({ method: m, amount: num(camounts[m]!) }));
+      payList = METHODS.filter((m) => camounts[m] !== undefined && num(camounts[m]!) > 0).map((m) => {
+        if (m !== 'balance') return { method: m, amount: num(camounts[m]!) };
+        const c = webCredits.find((x) => x.id === combCredit);
+        return { method: m, amount: num(camounts[m]!), customerId: c?.id, customerName: c?.name };
+      });
+      const bp = payList.find((x) => x.method === 'balance');
+      if (bp) {
+        const c = webCredits.find((x) => x.id === bp.customerId);
+        if (!c) { setError('Elige la clienta del saldo a favor.'); return; }
+        if (bp.amount > c.balance + 0.009) { setError(`El saldo de ${c.name} es ${formatCurrency(c.balance)}.`); return; }
+      }
       const sum = payList.reduce((a, x) => a + x.amount, 0);
       if (payList.length < 2 || Math.abs(sum - due) > 0.009) { setError(`Los pagos combinados deben sumar ${formatCurrency(due)} (ahora suman ${formatCurrency(sum)}).`); return; }
     } else {
       if (!method) { setError('Selecciona un método de pago.'); return; }
-      payList = [{ method, amount: due }];
+      if (method === 'balance') {
+        const c = webCredits.find((x) => x.id === balCredit);
+        if (!c) { setError('Elige la clienta del saldo a favor.'); return; }
+        if (c.balance + 0.009 < due) { setError(`El saldo de ${c.name} (${formatCurrency(c.balance)}) no alcanza para ${formatCurrency(due)}. Usa "Pago combinado".`); return; }
+        payList = [{ method, amount: due, customerId: c.id, customerName: c.name }];
+      } else payList = [{ method, amount: due }];
     }
-    if (shipMode === 'included' && !(num(shipCharged) > 0)) { setError('Escribe cuánto pagó la clienta por el envío, o cambia a "Sin envío".'); return; }
+    if (shipMode === 'included' && !(num(shipCost) > 0)) { setError('Escribe lo que cobra la mensajería, o cambia a "Sin envío".'); return; }
     const [y, m, d] = date.split('-').map(Number);
     const when = date === todayStr ? new Date().toISOString() : new Date(y, m - 1, d, 12, 0, 0).toISOString();
     const items: WebSaleItem[] = valid.map((r) => {
       const it = webItems.find((w) => w.id === r.itemId)!;
       return { id: generateId(), itemId: it.id, code: it.code, name: it.name, quantity: r.qty, pricePerUnit: num(r.price), discount: num(r.discount), ...(it.cost !== undefined ? { cost: it.cost } : {}) };
     });
-    const payments: SalePayment[] = payList.map((x) => ({ id: generateId(), method: x.method, amount: x.amount }));
+    const payments: SalePayment[] = payList.map((x) => ({ id: generateId(), method: x.method, amount: x.amount, ...(x.customerId ? { customerId: x.customerId, customerName: x.customerName } : {}) }));
     setSaving(true);
     try {
       await onAdd({
         date: when, items, payments,
-        shippingMode: shipMode, shippingCharged: shipMode === 'included' ? num(shipCharged) : 0, shippingCost: shipMode === 'included' ? num(shipCost) : 0,
+        shippingMode: shipMode, shippingCharged: shipMode === 'included' ? num(shipCost) : 0, shippingCost: shipMode === 'included' ? num(shipCost) : 0,
         ...(name.trim() ? { customerName: name.trim() } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}),
         ...(address.trim() ? { address: address.trim() } : {}), ...(dept.trim() ? { department: dept.trim() } : {}),
         ...(tracking.trim() ? { trackingNumber: tracking.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}),
@@ -215,19 +237,11 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
               <button onClick={() => setShipMode('included')} className={`px-3 py-1.5 rounded-lg text-xs font-black border ${shipMode === 'included' ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-200 text-slate-500'}`}>Cobré el envío con la compra</button>
             </div>
             {shipMode === 'included' && (
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className={labelCls}>Envío que paga la clienta</label>
-                    <input inputMode="decimal" className={inputCls} value={shipCharged} placeholder="Ej. 30" onChange={(e) => { setShipCharged(e.target.value); if (shipCost === '') setShipCost(e.target.value); }} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Lo que cobra la mensajería</label>
-                    <input inputMode="decimal" className={inputCls} value={shipCost} placeholder="Ej. 30" onChange={(e) => { setShipCost(e.target.value); if (shipCharged === '') setShipCharged(e.target.value); }} />
-                  </div>
-                </div>
+              <div className="space-y-1.5">
+                <label className={labelCls}>Lo que cobra la mensajería (Q)</label>
+                <input inputMode="decimal" className={`${inputCls} max-w-[180px]`} value={shipCost} placeholder="Ej. 30" onChange={(e) => setShipCost(e.target.value)} />
                 <p className="text-[10px] font-bold text-slate-400 leading-snug">
-                  El primer monto se suma al total que paga la clienta ({formatCurrency(itemsTotal)} + {formatCurrency(charged)} = {formatCurrency(due)}). El segundo es lo que la tienda le paga a la mensajería (se resta de la ganancia). Si son iguales, el envío no te deja ni ganancia ni pérdida.
+                  La clienta paga prendas {formatCurrency(itemsTotal)} + envío {formatCurrency(charged)} = {formatCurrency(due)}. El envío se le paga a la mensajería, así que no cambia tu ganancia.
                 </p>
               </div>
             )}
@@ -250,6 +264,10 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
                   </button>
                 );
               })}
+              <button type="button" disabled={due <= 0 || saving} onClick={() => { setMethod('balance'); setCombined(false); }}
+                className={`px-4 py-3 rounded-xl border-2 disabled:opacity-40 text-[10px] font-black uppercase tracking-wide transition ${!combined && method === 'balance' ? 'border-[#c9a876] bg-[#c9a876] text-white' : 'border-[#c9a876]/50 hover:border-[#c9a876] bg-[#c9a876]/10 text-[#8a6a3f]'}`}>
+                Saldo a favor
+              </button>
               <button type="button" disabled={due <= 0 || saving} onClick={() => { setCombined(true); setMethod(null); }}
                 className={`px-4 py-3 rounded-xl border-2 disabled:opacity-40 text-[10px] font-black uppercase tracking-wide transition ${combined ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-700/30 hover:border-slate-700 bg-slate-700/5 text-slate-700'}`}>
                 Pago combinado
@@ -257,6 +275,16 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
             </div>
             <p className="mt-2 text-[10px] font-bold text-slate-400">EF= efectivo · TC=tarjeta · DEP=depósito o transferencia — elige el método y presiona "Guardar venta".</p>
 
+            {!combined && method === 'balance' && (
+              <div className="mt-3">
+                <label className={labelCls}>Clienta con saldo a favor (web)</label>
+                <select className={inputCls} value={balCredit} onChange={(e) => setBalCredit(e.target.value)}>
+                  <option value="">-- Elegir --</option>
+                  {webCredits.filter((c) => c.balance > 0).map((c) => <option key={c.id} value={c.id}>{c.name} · {formatCurrency(c.balance)}</option>)}
+                </select>
+                {webCredits.filter((c) => c.balance > 0).length === 0 && <p className="text-[10px] font-bold text-[#8a6a3f] mt-1">No hay saldos a favor web. Se crean en la pestaña "Saldos a favor".</p>}
+              </div>
+            )}
             {combined && (
               <div className="mt-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Marca los métodos que se combinan y su monto — deben sumar {formatCurrency(due)}</p>
@@ -264,13 +292,21 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
                   {METHODS.map((m) => {
                     const active = camounts[m] !== undefined;
                     return (
-                      <label key={m} className="flex items-center gap-2">
+                      <div key={m}>
+                      <label className="flex items-center gap-2">
                         <input type="checkbox" checked={active} className="w-4 h-4 accent-[#2bb297]"
                           onChange={(e) => setCamounts((prev) => { const n = { ...prev }; if (e.target.checked) n[m] = ''; else delete n[m]; return n; })} />
                         <span className="text-xs font-bold text-slate-700 w-40">{paymentMethodLabel(m)}</span>
                         {active && <input type="number" min="0" step="any" className="w-28 px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-right" value={camounts[m]} placeholder="0.00"
                           onChange={(e) => setCamounts((prev) => ({ ...prev, [m]: e.target.value }))} />}
                       </label>
+                      {m === 'balance' && active && (
+                        <select className={`${inputCls} mt-1.5 ml-6 !w-[calc(100%-1.5rem)]`} value={combCredit} onChange={(e) => setCombCredit(e.target.value)}>
+                          <option value="">-- Clienta con saldo --</option>
+                          {webCredits.filter((c) => c.balance > 0).map((c) => <option key={c.id} value={c.id}>{c.name} · {formatCurrency(c.balance)}</option>)}
+                        </select>
+                      )}
+                      </div>
                     );
                   })}
                 </div>
@@ -429,6 +465,78 @@ const CostsTab: React.FC<Props> = ({ webSettings, onSaveSettings }) => {
       >
         {saved ? '✓ Guardado' : 'Guardar costos'}
       </button>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------- SALDOS A FAVOR (web)
+const CreditsTab: React.FC<Props> = ({ webCredits, onAdjustCredit }) => {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adj, setAdj] = useState('');
+  const [adjNote, setAdjNote] = useState('');
+  const list = [...webCredits].sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  const total = webCredits.reduce((a, c) => a + c.balance, 0);
+
+  const create = async () => {
+    setError('');
+    if (!name.trim() || !(num(amount) > 0)) { setError('Escribe el nombre y el monto a favor.'); return; }
+    await onAdjustCredit({ name: name.trim(), ...(phone.trim() ? { phone: phone.trim() } : {}), amount: num(amount), note: note.trim() || 'Depósito de más' });
+    setName(''); setPhone(''); setAmount(''); setNote('');
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Nuevo saldo a favor (web)</p>
+        <div className="grid grid-cols-2 gap-2">
+          <input className={inputCls} placeholder="Nombre de la clienta" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className={inputCls} placeholder="Teléfono (opcional)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input inputMode="decimal" className={inputCls} placeholder="Monto Q" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input className={inputCls} placeholder="Motivo (ej. depositó de más)" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        {error && <p className="text-xs font-bold text-[#8c3a4b]">{error}</p>}
+        <button onClick={create} className="bg-slate-800 hover:bg-slate-900 text-white font-black text-xs uppercase tracking-wide px-4 py-2.5 rounded-xl">Guardar saldo a favor</button>
+        <p className="text-[10px] font-bold text-slate-400">Se usa al cobrar una venta web con "Saldo a favor". Es independiente de los saldos de la tienda.</p>
+      </div>
+      <p className="text-sm font-black text-[#8a6a3f]">Total en saldos a favor web: {formatCurrency(total)}</p>
+      <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+        {list.length === 0 && <p className="text-center text-xs font-bold text-slate-400 py-6">Aún no hay saldos a favor web.</p>}
+        {list.map((c) => (
+          <div key={c.id} className="px-4 py-3">
+            <div className="flex justify-between items-center gap-3">
+              <button className="text-left min-w-0" onClick={() => setOpenId(openId === c.id ? null : c.id)}>
+                <p className="text-sm font-black text-slate-800">{c.name}</p>
+                <p className="text-[10px] font-bold text-slate-400">{c.phone || 'sin teléfono'} · {openId === c.id ? 'ocultar movimientos' : 'ver movimientos'}</p>
+              </button>
+              <p className={`text-lg font-black ${c.balance > 0 ? 'text-[#8a6a3f]' : 'text-slate-300'}`}>{formatCurrency(c.balance)}</p>
+            </div>
+            {openId === c.id && (
+              <div className="mt-2 space-y-2">
+                <ul className="text-[11px] font-medium text-slate-500 space-y-0.5">
+                  {[...(c.movements || [])].reverse().map((m) => (
+                    <li key={m.id} className="flex justify-between gap-2"><span>{formatDate(m.date)} · {m.note || (m.amount >= 0 ? 'Suma' : 'Resta')}</span><span className={`font-black ${m.amount < 0 ? 'text-[#8c3a4b]' : 'text-[#1a8a72]'}`}>{m.amount < 0 ? '−' : '+'}{formatCurrency(Math.abs(m.amount))}</span></li>
+                  ))}
+                </ul>
+                <div className="grid grid-cols-[110px_1fr_auto] gap-2 items-center">
+                  <input inputMode="decimal" className={inputCls} placeholder="± Q" value={adj} onChange={(e) => setAdj(e.target.value)} />
+                  <input className={inputCls} placeholder="Motivo (ej. se le devolvió)" value={adjNote} onChange={(e) => setAdjNote(e.target.value)} />
+                  <button className="text-[11px] font-black text-[#1a8a72] underline" onClick={async () => {
+                    const raw = adj.trim(); const n = raw.startsWith('-') || raw.startsWith('−') ? -num(raw.replace('−', '').replace('-', '')) : num(raw);
+                    if (!n) return;
+                    try { await onAdjustCredit({ id: c.id, name: c.name, amount: n, note: adjNote.trim() }); setAdj(''); setAdjNote(''); } catch (e) { alert('El saldo no puede quedar negativo.'); }
+                  }}>Aplicar</button>
+                </div>
+                <p className="text-[10px] font-bold text-slate-400">Escribe un número negativo (ej. -50) para restar, por ejemplo si le devolviste el dinero.</p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

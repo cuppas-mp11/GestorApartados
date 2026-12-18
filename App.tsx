@@ -28,7 +28,7 @@ import {
   Sale,
   SaleStatus,
   StockAllocation,
-  CreditTransaction, ReturnRecord, ReturnItem, WebItem, WebSale, WebSettings,
+  CreditTransaction, ReturnRecord, ReturnItem, WebItem, WebSale, WebSettings, WebCredit,
   DailyClosing,
   CashPurchase,
   ReservationRenewal,
@@ -117,6 +117,7 @@ const CREDIT_LEDGER_COLLECTION = 'creditLedger';
 const RETURNS_COLLECTION = 'returns';
 const WEB_SALES_COLLECTION = 'webSales';
 const WEB_ITEMS_COLLECTION = 'webItems';
+const WEB_CREDITS_COLLECTION = 'webCredits';
 const WEB_SETTINGS_DOC = 'main';
 const WEB_SETTINGS_COLLECTION = 'webSettings';
 const LEGACY_LOT_PREFIX = '__legacy__';
@@ -157,6 +158,8 @@ const App: React.FC = () => {
   const [webSales, setWebSales] = useState<WebSale[]>([]);
   const [webItems, setWebItems] = useState<WebItem[]>([]);
   const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
+  const [webCredits, setWebCredits] = useState<WebCredit[]>([]);
+  const [webFormOnOpen, setWebFormOnOpen] = useState(false);
   const pendingReturnsCount = returns.reduce((n, r) => n + r.items.filter((i) => i.status === 'PENDING_REVIEW').length, 0);
   const [closings, setClosings] = useState<DailyClosing[]>([]);
   const [renewalNotice, setRenewalNotice] = useState<{ res: Reservation; renewal: ReservationRenewal } | null>(null);
@@ -360,6 +363,7 @@ const App: React.FC = () => {
       setWebSales([]);
       setWebItems([]);
       setWebSettings(DEFAULT_WEB_SETTINGS);
+      setWebCredits([]);
       return;
     }
 
@@ -372,6 +376,11 @@ const App: React.FC = () => {
       collection(db, WEB_ITEMS_COLLECTION),
       (snapshot) => setWebItems(snapshot.docs.map((d) => d.data() as WebItem)),
       (error) => console.error('Error leyendo catálogo web:', error)
+    );
+    const unsubWebCredits = onSnapshot(
+      collection(db, WEB_CREDITS_COLLECTION),
+      (snapshot) => setWebCredits(snapshot.docs.map((d) => d.data() as WebCredit)),
+      (error) => console.error('Error leyendo saldos web:', error)
     );
     const unsubWebSettings = onSnapshot(
       doc(db, WEB_SETTINGS_COLLECTION, WEB_SETTINGS_DOC),
@@ -418,6 +427,7 @@ const App: React.FC = () => {
       unsubWebSales();
       unsubWebItems();
       unsubWebSettings();
+      unsubWebCredits();
     };
   }, [user, role]);
 
@@ -1499,12 +1509,61 @@ const App: React.FC = () => {
     if (role !== 'admin') return;
     const id = generateId();
     const correlative = webSales.length > 0 ? Math.max(...webSales.map((w) => w.correlative)) + 1 : 1;
-    const sale: WebSale = { ...draft, id, correlative, createdByEmail: user?.email || 'desconocido', status: 'COMPLETED' };
-    await setDoc(doc(db, WEB_SALES_COLLECTION, id), sale);
+    const email = user?.email || 'desconocido';
+    const sale: WebSale = { ...draft, id, correlative, createdByEmail: email, status: 'COMPLETED' };
+    const balancePays = sale.payments.filter((p) => p.method === 'balance' && p.customerId);
+    await runTransaction(db, async (tx) => {
+      // lecturas primero
+      const refs = balancePays.map((p) => doc(db, WEB_CREDITS_COLLECTION, p.customerId!));
+      const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+      snaps.forEach((snap, i) => {
+        const c = snap.data() as WebCredit | undefined;
+        if (!c || c.balance + 0.0001 < balancePays[i].amount) throw new Error('Saldo web insuficiente');
+      });
+      snaps.forEach((snap, i) => {
+        const c = snap.data() as WebCredit;
+        const mv = { id: generateId(), date: new Date().toISOString(), type: 'USED' as const, amount: -balancePays[i].amount, note: `Venta web #${correlative}`, saleId: id, byEmail: email };
+        tx.update(refs[i], { balance: c.balance - balancePays[i].amount, movements: [...(c.movements || []), mv] });
+      });
+      tx.set(doc(db, WEB_SALES_COLLECTION, id), sale);
+    });
   };
   const cancelWebSale = async (id: string) => {
     if (role !== 'admin') return;
-    await updateDoc(doc(db, WEB_SALES_COLLECTION, id), { status: 'CANCELLED', cancelledAt: new Date().toISOString(), cancelledByEmail: user?.email || 'desconocido' });
+    const sale = webSales.find((w) => w.id === id);
+    if (!sale || sale.status === 'CANCELLED') return;
+    const email = user?.email || 'desconocido';
+    const balancePays = sale.payments.filter((p) => p.method === 'balance' && p.customerId);
+    await runTransaction(db, async (tx) => {
+      const refs = balancePays.map((p) => doc(db, WEB_CREDITS_COLLECTION, p.customerId!));
+      const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+      snaps.forEach((snap, i) => {
+        const c = snap.data() as WebCredit | undefined;
+        if (!c) return;
+        const mv = { id: generateId(), date: new Date().toISOString(), type: 'RESTORED' as const, amount: balancePays[i].amount, note: `Venta web #${sale.correlative} anulada`, saleId: id, byEmail: email };
+        tx.update(refs[i], { balance: c.balance + balancePays[i].amount, movements: [...(c.movements || []), mv] });
+      });
+      tx.update(doc(db, WEB_SALES_COLLECTION, id), { status: 'CANCELLED', cancelledAt: new Date().toISOString(), cancelledByEmail: email });
+    });
+  };
+  // Saldos a favor web: crear una clienta con saldo, o sumar/restar a una existente.
+  const adjustWebCredit = async (input: { id?: string; name: string; phone?: string; amount: number; note: string }) => {
+    if (role !== 'admin') return;
+    const email = user?.email || 'desconocido';
+    const mv = (amount: number) => ({ id: generateId(), date: new Date().toISOString(), type: (amount >= 0 ? 'ADD' : 'SUBTRACT') as 'ADD' | 'SUBTRACT', amount, note: input.note || '', byEmail: email });
+    if (!input.id) {
+      const id = generateId();
+      const c: WebCredit = { id, name: input.name, ...(input.phone ? { phone: input.phone } : {}), balance: input.amount, createdAt: new Date().toISOString(), movements: [mv(input.amount)] };
+      await setDoc(doc(db, WEB_CREDITS_COLLECTION, id), JSON.parse(JSON.stringify(c)));
+      return;
+    }
+    const ref = doc(db, WEB_CREDITS_COLLECTION, input.id);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const c = snap.data() as WebCredit;
+      if (c.balance + input.amount < -0.0001) throw new Error('El saldo no puede quedar negativo');
+      tx.update(ref, { balance: c.balance + input.amount, movements: [...(c.movements || []), JSON.parse(JSON.stringify(mv(input.amount)))] });
+    });
   };
   const saveWebItem = async (item: WebItem) => {
     if (role !== 'admin') return;
@@ -2002,6 +2061,20 @@ const App: React.FC = () => {
               <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-3">Accesos rápidos</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
                 <QuickSaleForm variant="card" role={role || 'employee'} onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
+                {role === 'admin' && (
+                  <button
+                    onClick={() => { setWebFormOnOpen(true); setPage('web'); }}
+                    className="relative bg-[#8c3a4b] hover:bg-[#6f2e3c] px-2 py-3 rounded-2xl transition shadow-sm flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
+                  >
+                    <div className="bg-white/20 w-10 h-10 rounded-xl flex items-center justify-center">
+                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
+                      </svg>
+                    </div>
+                    <p className="font-black text-white text-[13px] leading-tight mt-1">Venta web</p>
+                    <p className="text-[11px] text-white/80 font-bold leading-tight">Solo administradora</p>
+                  </button>
+                )}
                 <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
 
                 <button
@@ -2263,6 +2336,10 @@ const App: React.FC = () => {
                 webSales={webSales}
                 webItems={webItems}
                 webSettings={webSettings}
+                webCredits={webCredits}
+                onAdjustCredit={adjustWebCredit}
+                startWithForm={webFormOnOpen}
+                onFormConsumed={() => setWebFormOnOpen(false)}
                 aliases={aliases}
                 storeCatalog={inventory}
                 onAddSale={addWebSale}

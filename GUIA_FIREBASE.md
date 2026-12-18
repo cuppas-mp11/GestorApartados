@@ -867,7 +867,7 @@ Qué significa: cualquier persona con sesión puede ver y registrar devoluciones
 
 ---
 
-## Paso 21: Ventas web (⚠️ requiere agregar reglas)
+## Paso 21: Ventas web (⚠️ requiere agregar reglas — son CUATRO bloques: webSales, webItems, webCredits y webSettings)
 
 Las ventas en línea son **solo para la administradora**: la vendedora no puede leerlas ni escribirlas. Para eso hay que agregar estas reglas en Firebase (sitio de pruebas primero y luego el real):
 
@@ -883,6 +883,10 @@ Las ventas en línea son **solo para la administradora**: la vendedora no puede 
       allow read, write: if request.auth != null &&
         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
     }
+    match /webCredits/{id} {
+      allow read, write: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
     match /webSettings/{id} {
       allow read, write: if request.auth != null &&
         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
@@ -891,4 +895,4 @@ Las ventas en línea son **solo para la administradora**: la vendedora no puede 
 
 3. Toca **Publicar**.
 
-Qué significa: ventas web, catálogo web y costos web quedan bloqueados para cualquier cuenta que no sea administradora, aunque intente leerlos por otro medio.
+Qué significa: ventas web, catálogo web, saldos a favor web y costos web quedan bloqueados para cualquier cuenta que no sea administradora, aunque intente leerlos por otro medio.
