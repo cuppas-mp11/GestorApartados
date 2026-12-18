@@ -200,3 +200,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - utils: calculateWebProfitability (costo prenda = item.cost o Precio por prenda de tienda; tarjeta/IVA con FinanceSettings), getWebSaleTotal.
 - Finanzas: fila "Ventas en línea" y suma a GANANCIA FINAL; Excel con 4 filas web. ClosingView (solo admin vía ClosingsPanel): bloque "Ventas en línea" y "Tienda + web". NO se agrega a dailyClosings ni al PDF (la vendedora los lee/genera).
 - Sin descuento de inventario de tienda.
+
+- v43: Ventas web: envío con textos claros (la clienta paga X, la mensajería cobra Y; total = prendas + envío) y selector de pago igual al de tienda (EF/TC/DEP + Pago combinado).

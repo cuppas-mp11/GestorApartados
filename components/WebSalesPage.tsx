@@ -104,7 +104,6 @@ const SalesTab: React.FC<Props> = ({ webSales, webItems, aliases, onAddSale, onC
 };
 
 interface Row { id: string; itemId: string; qty: number; price: string; discount: string }
-interface PayRow { id: string; method: PaymentMethod; amount: string }
 
 const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Props['onAddSale'] }> = ({ webItems, onClose, onAdd }) => {
   const todayStr = getLocalDateStr();
@@ -113,7 +112,9 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
   const [shipMode, setShipMode] = useState<'none' | 'included'>('none');
   const [shipCharged, setShipCharged] = useState('');
   const [shipCost, setShipCost] = useState('');
-  const [pays, setPays] = useState<PayRow[]>([{ id: generateId(), method: 'transfer', amount: '' }]);
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [combined, setCombined] = useState(false);
+  const [camounts, setCamounts] = useState<Partial<Record<PaymentMethod, string>>>({});
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -130,8 +131,7 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
   const itemsTotal = rows.reduce((a, r) => a + (r.itemId ? lineTotal(r) : 0), 0);
   const charged = shipMode === 'included' ? num(shipCharged) : 0;
   const due = itemsTotal + charged;
-  const paid = pays.reduce((a, x) => a + num(x.amount), 0);
-  const effectivePays = pays.length === 1 && pays[0].amount === '' ? [{ ...pays[0], amount: String(due) }] : pays;
+  const combinedTotal = METHODS.reduce((a, m) => a + (camounts[m] !== undefined ? num(camounts[m]!) : 0), 0);
 
   const pick = (rowId: string, itemId: string) => {
     const it = webItems.find((w) => w.id === itemId);
@@ -143,16 +143,23 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
     const valid = rows.filter((r) => r.itemId);
     if (valid.length === 0) { setError('Agrega al menos una prenda.'); return; }
     if (due <= 0) { setError('El total de la venta debe ser mayor a 0.'); return; }
-    const payList = effectivePays.filter((x) => num(x.amount) > 0);
-    const payTotal = payList.reduce((a, x) => a + num(x.amount), 0);
-    if (Math.abs(payTotal - due) > 0.009) { setError(`Los pagos suman ${formatCurrency(payTotal)} y la venta es ${formatCurrency(due)}.`); return; }
+    let payList: { method: PaymentMethod; amount: number }[];
+    if (combined) {
+      payList = METHODS.filter((m) => camounts[m] !== undefined && num(camounts[m]!) > 0).map((m) => ({ method: m, amount: num(camounts[m]!) }));
+      const sum = payList.reduce((a, x) => a + x.amount, 0);
+      if (payList.length < 2 || Math.abs(sum - due) > 0.009) { setError(`Los pagos combinados deben sumar ${formatCurrency(due)} (ahora suman ${formatCurrency(sum)}).`); return; }
+    } else {
+      if (!method) { setError('Selecciona un método de pago.'); return; }
+      payList = [{ method, amount: due }];
+    }
+    if (shipMode === 'included' && !(num(shipCharged) > 0)) { setError('Escribe cuánto pagó la clienta por el envío, o cambia a "Sin envío".'); return; }
     const [y, m, d] = date.split('-').map(Number);
     const when = date === todayStr ? new Date().toISOString() : new Date(y, m - 1, d, 12, 0, 0).toISOString();
     const items: WebSaleItem[] = valid.map((r) => {
       const it = webItems.find((w) => w.id === r.itemId)!;
       return { id: generateId(), itemId: it.id, code: it.code, name: it.name, quantity: r.qty, pricePerUnit: num(r.price), discount: num(r.discount), ...(it.cost !== undefined ? { cost: it.cost } : {}) };
     });
-    const payments: SalePayment[] = payList.map((x) => ({ id: generateId(), method: x.method, amount: num(x.amount) }));
+    const payments: SalePayment[] = payList.map((x) => ({ id: generateId(), method: x.method, amount: x.amount }));
     setSaving(true);
     try {
       await onAdd({
@@ -208,28 +215,70 @@ const SaleForm: React.FC<{ webItems: WebItem[]; onClose: () => void; onAdd: Prop
               <button onClick={() => setShipMode('included')} className={`px-3 py-1.5 rounded-lg text-xs font-black border ${shipMode === 'included' ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-200 text-slate-500'}`}>Cobré el envío con la compra</button>
             </div>
             {shipMode === 'included' && (
-              <div className="grid grid-cols-2 gap-2">
-                <div><label className={labelCls}>Cobrado a la clienta</label><input inputMode="decimal" className={inputCls} value={shipCharged} onChange={(e) => { setShipCharged(e.target.value); if (shipCost === '') setShipCost(e.target.value); }} /></div>
-                <div><label className={labelCls}>Costo de la mensajería</label><input inputMode="decimal" className={inputCls} value={shipCost} onChange={(e) => setShipCost(e.target.value)} /></div>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className={labelCls}>Envío que paga la clienta</label>
+                    <input inputMode="decimal" className={inputCls} value={shipCharged} placeholder="Ej. 30" onChange={(e) => { setShipCharged(e.target.value); if (shipCost === '') setShipCost(e.target.value); }} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Lo que cobra la mensajería</label>
+                    <input inputMode="decimal" className={inputCls} value={shipCost} placeholder="Ej. 30" onChange={(e) => { setShipCost(e.target.value); if (shipCharged === '') setShipCharged(e.target.value); }} />
+                  </div>
+                </div>
+                <p className="text-[10px] font-bold text-slate-400 leading-snug">
+                  El primer monto se suma al total que paga la clienta ({formatCurrency(itemsTotal)} + {formatCurrency(charged)} = {formatCurrency(due)}). El segundo es lo que la tienda le paga a la mensajería (se resta de la ganancia). Si son iguales, el envío no te deja ni ganancia ni pérdida.
+                </p>
               </div>
             )}
           </div>
 
+          <div className="bg-slate-900 p-4 rounded-2xl shadow-xl flex justify-between items-center">
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total a cobrar{charged > 0 ? ' (prendas + envío)' : ''}</span>
+            <span className="text-xl font-black text-white">{formatCurrency(due)}</span>
+          </div>
+
           <div>
-            <label className={labelCls}>Pago</label>
-            <div className="space-y-2">
-              {effectivePays.map((x) => (
-                <div key={x.id} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
-                  <select className={inputCls} value={x.method} onChange={(e) => setPays((pp) => (pp.length === 1 && pp[0].amount === '' ? [{ ...pp[0], method: e.target.value as PaymentMethod }] : pp.map((y) => (y.id === x.id ? { ...y, method: e.target.value as PaymentMethod } : y))))}>
-                    {METHODS.map((m) => <option key={m} value={m}>{paymentMethodLabel(m)}</option>)}
-                  </select>
-                  <input inputMode="decimal" className={inputCls} value={x.amount} onChange={(e) => setPays((pp) => pp.map((y) => (y.id === x.id ? { ...y, amount: e.target.value } : y)))} />
-                  {effectivePays.length > 1 && <button className="text-[#8c3a4b] font-black px-1" onClick={() => setPays((pp) => pp.filter((y) => y.id !== x.id))}>×</button>}
-                </div>
-              ))}
-              <button className="text-xs font-black text-[#1a8a72] underline" onClick={() => setPays((pp) => [...effectivePays, { id: generateId(), method: 'cash', amount: String(Math.max(0, due - effectivePays.reduce((a, y) => a + num(y.amount), 0))) }])}>+ Pago combinado (otro método)</button>
-              {paid > 0 && Math.abs(paid - due) > 0.009 && <p className="text-[11px] font-bold text-[#8c3a4b]">Suman {formatCurrency(paid)}; faltan {formatCurrency(due - paid)}.</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mr-1">Método de pago →</span>
+              {([['cash', 'EF'], ['card', 'TC'], ['transfer', 'DEP']] as [PaymentMethod, string][]).map(([m, short]) => {
+                const active = !combined && method === m;
+                return (
+                  <button key={m} type="button" disabled={due <= 0 || saving} onClick={() => { setMethod(m); setCombined(false); }} title={paymentMethodLabel(m)}
+                    className={`w-12 h-12 rounded-full border-2 disabled:opacity-40 flex items-center justify-center text-[10px] font-black transition ${active ? 'border-[#2bb297] bg-[#2bb297] text-white' : 'border-slate-200 hover:border-[#2bb297] text-slate-500 hover:text-[#1a8a72] hover:bg-[#2bb297]/5'}`}>
+                    {short}
+                  </button>
+                );
+              })}
+              <button type="button" disabled={due <= 0 || saving} onClick={() => { setCombined(true); setMethod(null); }}
+                className={`px-4 py-3 rounded-xl border-2 disabled:opacity-40 text-[10px] font-black uppercase tracking-wide transition ${combined ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-700/30 hover:border-slate-700 bg-slate-700/5 text-slate-700'}`}>
+                Pago combinado
+              </button>
             </div>
+            <p className="mt-2 text-[10px] font-bold text-slate-400">EF= efectivo · TC=tarjeta · DEP=depósito o transferencia — elige el método y presiona "Guardar venta".</p>
+
+            {combined && (
+              <div className="mt-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Marca los métodos que se combinan y su monto — deben sumar {formatCurrency(due)}</p>
+                <div className="space-y-2">
+                  {METHODS.map((m) => {
+                    const active = camounts[m] !== undefined;
+                    return (
+                      <label key={m} className="flex items-center gap-2">
+                        <input type="checkbox" checked={active} className="w-4 h-4 accent-[#2bb297]"
+                          onChange={(e) => setCamounts((prev) => { const n = { ...prev }; if (e.target.checked) n[m] = ''; else delete n[m]; return n; })} />
+                        <span className="text-xs font-bold text-slate-700 w-40">{paymentMethodLabel(m)}</span>
+                        {active && <input type="number" min="0" step="any" className="w-28 px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-right" value={camounts[m]} placeholder="0.00"
+                          onChange={(e) => setCamounts((prev) => ({ ...prev, [m]: e.target.value }))} />}
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className={`mt-3 text-[11px] font-black ${Math.abs(combinedTotal - due) < 0.01 ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
+                  Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(due)}{Math.abs(combinedTotal - due) < 0.01 ? ' ✓' : ''}
+                </div>
+              </div>
+            )}
           </div>
 
           <div>
