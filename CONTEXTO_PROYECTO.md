@@ -210,3 +210,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v46: Catálogo: aviso/bloqueo de código repetido (formulario y Excel), código sugerido (PREFIJO-PRECIO según la categoría; joyas A+siguiente número), nombre se completa con la categoría, lista de categorías existentes.
 
 - v47: Catálogo: el código se crea automático (3 letras del nombre + precio; joyas A+siguiente), editable a mano con "Volver al automático"; label "Nombre de la prenda"; joyas sin nombre usan su código como nombre.
+
+- v48: Código automático por palabra (3 letras por palabra: BLUDEP, SALBAN), usa el prefijo existente si el nombre ya está en el catálogo, y alternativa de consonantes (PNL) si el prefijo ya es de otra prenda.

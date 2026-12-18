@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { confirmDialog } from './ConfirmDialog';
 import { InventoryItem, Lot, Reservation, UserRole } from '../types';
-import { generateId, formatCurrency, formatDate, getStockForCode, getReservedForCode, normalizeText } from '../utils';
+import { generateId, formatCurrency, formatDate, getStockForCode, getReservedForCode, normalizeText, buildCodePrefix, buildAltCodePrefix } from '../utils';
 import * as XLSX from 'xlsx';
 
 interface InventoryManagerProps {
@@ -30,7 +30,6 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
 
   // ---- Ayudas para crear códigos ----
   // El catálogo sigue el patrón PREFIJO-PRECIO (BLU-60 = blusa de Q60) y las joyas A + número.
-  const strip = (t: string) => normalizeText(t).replace(/[^a-z0-9]/g, '');
   const isJewelryCat = normalizeText(category.trim()).startsWith('joyeria');
   const suggestedCode = (() => {
     const key = normalizeText((name || category).trim());
@@ -39,11 +38,18 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
       const nums = items.map((i) => /^A(\d+)$/i.exec(i.code.trim())).filter(Boolean).map((m) => parseInt(m![1], 10)).filter((n) => n <= 1000);
       return `A${(nums.length ? Math.max(...nums) : 0) + 1}`;
     }
-    const same = items.filter((i) => (normalizeText(i.name.trim()) === key || normalizeText((i.category || '').trim()) === key) && i.code.includes('-'));
+    // 1) Si ya hay prendas con ese mismo nombre, se usa su prefijo (así todas coinciden).
+    const same = items.filter((i) => (name.trim() ? normalizeText(i.name.trim()) === key : normalizeText((i.category || '').trim()) === key) && i.code.includes('-'));
     const counts: Record<string, number> = {};
     same.forEach((i) => { const pf = i.code.split('-')[0].toUpperCase(); counts[pf] = (counts[pf] || 0) + 1; });
     const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-    const prefix = best || strip((name || category).trim()).slice(0, 3).toUpperCase();
+    // 2) Si es un nombre nuevo: 3 letras por palabra (BLU, BLUDEP); si ese prefijo ya es de otra prenda, se prueba la alternativa.
+    const usedByOther = (pf: string) => items.some((i) => i.code.includes('-') && i.code.split('-')[0].toUpperCase() === pf && normalizeText(i.name.trim()) !== key);
+    let prefix = best || buildCodePrefix(name || category);
+    if (!best && prefix && usedByOther(prefix)) {
+      const alt = buildAltCodePrefix(name || category);
+      prefix = alt && !usedByOther(alt) ? alt : '';
+    }
     if (!prefix) return '';
     const pr = parseFloat(price);
     return pr > 0 ? `${prefix}-${Number.isInteger(pr) ? pr : pr}` : `${prefix}-`;

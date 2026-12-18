@@ -772,3 +772,19 @@ export const calculateWebProfitability = (
   const commission = netProfit > 0 ? netProfit * ((web.vendorCommissionPercent || 0) / 100) : 0;
   return { salesCount: sales.length, itemsSold, revenue, shippingIncome, cogsGarment, cogsItemCosts, cogsOrderCosts, shippingCost, cardTotal, transferTotal, cardFee, invoiceTax, netProfit, commission, profitAfterCommission: netProfit - commission };
 };
+
+// ---- Códigos del catálogo ----
+// Cada palabra del nombre aporta sus 3 primeras letras (sin tildes): "Blusa" → BLU,
+// "Blusa deporte" → BLUDEP, "Salida de baño" → SALBAN (se ignoran de/del/la/y...).
+const CODE_STOP_WORDS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'para', 'con', 'en', 'a']);
+export const buildCodePrefix = (name: string): string =>
+  normalizeText(name).split(/\s+/).map((w) => w.replace(/[^a-z0-9]/g, '')).filter((w) => w && !CODE_STOP_WORDS.has(w)).map((w) => w.slice(0, 3)).join('').toUpperCase();
+// Alternativa cuando el prefijo normal ya lo usa otra prenda (ej. Pañuelo y Pantalón → PAN): primera
+// letra + las dos siguientes consonantes (PNL). Solo para nombres de una palabra.
+export const buildAltCodePrefix = (name: string): string => {
+  const words = normalizeText(name).split(/\s+/).map((w) => w.replace(/[^a-z0-9]/g, '')).filter((w) => w && !CODE_STOP_WORDS.has(w));
+  if (words.length !== 1) return '';
+  const w = words[0];
+  const cons = w.slice(1).replace(/[aeiou0-9]/g, '');
+  return (w[0] + cons.slice(0, 2)).toUpperCase();
+};
