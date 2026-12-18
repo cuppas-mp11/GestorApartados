@@ -206,3 +206,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v44: Ventas web: envío con un solo campo (lo que cobra la mensajería = suma al total); pestaña "Saldos a favor" web (coleccion webCredits, regla nueva en Paso 21), método "Saldo a favor" en venta web (único y combinado, transacción en addWebSale; anular restaura); tarjeta roja "Venta web" en Inicio solo admin que abre el formulario.
 
 - v45: Filtros por método de pago (+Con descuento) en Historial de ventas; "Ventas en línea" renombrado a "Ventas web"; botones y icono de Ventas web en color vino como la tarjeta de Inicio.
+
+- v46: Catálogo: aviso/bloqueo de código repetido (formulario y Excel), código sugerido (PREFIJO-PRECIO según la categoría; joyas A+siguiente número), nombre se completa con la categoría, lista de categorías existentes.

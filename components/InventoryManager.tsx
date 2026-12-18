@@ -28,6 +28,28 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
 
   const stockFor = (code: string) => getStockForCode(code, lots);
 
+  // ---- Ayudas para crear códigos ----
+  // El catálogo sigue el patrón PREFIJO-PRECIO (BLU-60 = blusa de Q60) y las joyas A + número.
+  const strip = (t: string) => normalizeText(t).replace(/[^a-z0-9]/g, '');
+  const existing = items.find((i) => normalizeText(i.code.trim()) === normalizeText(code.trim()));
+  const suggestedCode = (() => {
+    const key = normalizeText((category || name).trim());
+    if (!key) return '';
+    if (key.startsWith('joyeria')) {
+      const nums = items.map((i) => /^A(\d+)$/i.exec(i.code.trim())).filter(Boolean).map((m) => parseInt(m![1], 10)).filter((n) => n <= 1000);
+      return `A${(nums.length ? Math.max(...nums) : 0) + 1}`;
+    }
+    const same = items.filter((i) => normalizeText((i.category || i.name).trim()) === key && i.code.includes('-'));
+    const counts: Record<string, number> = {};
+    same.forEach((i) => { const pf = i.code.split('-')[0].toUpperCase(); counts[pf] = (counts[pf] || 0) + 1; });
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const prefix = best || strip((category || name).trim()).slice(0, 3).toUpperCase();
+    if (!prefix) return '';
+    const pr = parseFloat(price);
+    return pr > 0 ? `${prefix}-${Number.isInteger(pr) ? pr : pr}` : `${prefix}-`;
+  })();
+  const categoryOptions = Array.from(new Set(items.map((i) => (i.category || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedPrice = parseFloat(price);
@@ -35,6 +57,10 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
     // Validación: precio debe ser un número válido mayor a 0
     if (!name || !code || isNaN(parsedPrice) || parsedPrice <= 0) {
       setFormError('Revisa los datos: el precio debe ser un número mayor a 0.');
+      return;
+    }
+    if (items.some((i) => normalizeText(i.code.trim()) === normalizeText(code.trim()))) {
+      setFormError(`El código ${code.trim().toUpperCase()} ya existe en el catálogo.`);
       return;
     }
     setFormError('');
@@ -81,13 +107,18 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
         // Filtra filas sin nombre válido o con precio inválido (evita romper cálculos por NaN)
         .filter(item => item.name !== 'S/N' && !isNaN(item.basePrice) && item.basePrice > 0);
 
-      const skipped = data.length - newItems.length;
+      // Omite códigos que ya existen (en el catálogo o repetidos dentro del mismo Excel).
+      const seen = new Set(items.map((i) => normalizeText(i.code.trim())));
+      const fresh = newItems.filter((i) => { const k = normalizeText(i.code.trim()); if (seen.has(k)) return false; seen.add(k); return true; });
+      const dupes = newItems.length - fresh.length;
+      newItems.length = 0; newItems.push(...fresh);
+      const skipped = data.length - newItems.length - dupes;
 
       if (newItems.length > 0) {
         onUpdate([...items, ...newItems]);
       }
-      if (skipped > 0) {
-        alert(`Se importaron ${newItems.length} prendas. ${skipped} fila(s) se omitieron por datos inválidos (nombre o precio faltante/incorrecto).`);
+      if (skipped > 0 || dupes > 0) {
+        alert(`Se importaron ${newItems.length} prendas.${dupes > 0 ? ` ${dupes} se omitieron porque su código ya existía.` : ''}${skipped > 0 ? ` ${skipped} fila(s) se omitieron por datos inválidos (nombre o precio faltante/incorrecto).` : ''}`);
       } else if (newItems.length > 0) {
         alert(`Se han importado ${newItems.length} prendas exitosamente.`);
       } else {
@@ -166,18 +197,26 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
                 <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Código</label>
                 <input
                   type="text"
-                  placeholder="Ej. BLUSA25"
-                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                  placeholder="Ej. BLU-65"
+                  className={`w-full px-3 py-2 border rounded-lg text-sm ${existing ? 'border-[#8c3a4b]' : ''}`}
                   value={code}
                   onChange={e => setCode(e.target.value)}
                   required
                 />
+                {existing && (
+                  <p className="mt-1 text-[11px] font-bold text-[#8c3a4b]">Ya existe: {existing.code} · {existing.name} · {formatCurrency(existing.basePrice)}</p>
+                )}
+                {!existing && !code.trim() && suggestedCode && (
+                  <p className="mt-1 text-[11px] font-bold text-slate-400">
+                    Sugerido: <button type="button" className="text-[#1a8a72] underline font-black" onClick={() => setCode(suggestedCode)}>{suggestedCode}</button>
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Nombre del Grupo</label>
                 <input
                   type="text"
-                  placeholder="Ej. Blusas Línea Básica"
+                  placeholder="Ej. Blusa (igual que la categoría)"
                   className="w-full px-3 py-2 border rounded-lg text-sm"
                   value={name}
                   onChange={e => setName(e.target.value)}
@@ -189,11 +228,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
               <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Categoría (opcional)</label>
               <input
                 type="text"
-                placeholder="Ej. Blusas"
+                placeholder="Ej. Blusa"
+                list="inv-categories"
                 className="w-full px-3 py-2 border rounded-lg text-sm"
                 value={category}
                 onChange={e => setCategory(e.target.value)}
+                onBlur={() => { if (!name.trim() && category.trim()) setName(category.trim()); }}
               />
+              <datalist id="inv-categories">{categoryOptions.map((c) => <option key={c} value={c} />)}</datalist>
             </div>
             <div className="flex gap-3">
               <div className="flex-1">
