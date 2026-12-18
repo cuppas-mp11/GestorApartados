@@ -63,7 +63,7 @@ const SalesTab: React.FC<Props> = ({ webSales, webItems, webCredits, aliases, on
 
   return (
     <div className="space-y-4">
-      <button onClick={() => setOpen(true)} className="bg-[#2bb297] hover:bg-[#1a8a72] text-white font-black px-5 py-3 rounded-xl text-sm uppercase tracking-wide">+ Venta web nueva</button>
+      <button onClick={() => setOpen(true)} className="bg-[#8c3a4b] hover:bg-[#6f2e3c] text-white font-black px-5 py-3 rounded-xl text-sm uppercase tracking-wide">+ Venta web nueva</button>
       <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="grid grid-cols-2 gap-2 mb-3">
           <div><label className={labelCls}>Desde</label><input type="date" className={inputCls} value={start} max={end} onChange={(e) => setStart(e.target.value)} /></div>
@@ -332,7 +332,7 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
         </div>
         <div className="p-4 border-t bg-slate-50 flex gap-2">
           <button onClick={onClose} className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-600 font-black text-sm">Cancelar</button>
-          <button disabled={saving} onClick={submit} className="flex-1 py-3 rounded-xl bg-[#2bb297] hover:bg-[#1a8a72] text-white font-black text-sm disabled:opacity-50">{saving ? 'Guardando…' : 'Guardar venta'}</button>
+          <button disabled={saving} onClick={submit} className="flex-1 py-3 rounded-xl bg-[#8c3a4b] hover:bg-[#6f2e3c] text-white font-black text-sm disabled:opacity-50">{saving ? 'Guardando…' : 'Guardar venta'}</button>
         </div>
       </div>
     </div>

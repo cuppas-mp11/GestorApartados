@@ -5,7 +5,7 @@ import { getWebSaleTotal, formatCurrency, formatDate, getCashStatus, getDisplayN
 interface ClosingViewProps {
   closing: DailyClosing;
   aliases: Record<string, string>;
-  webSales?: WebSale[]; // ventas en línea: SOLO se pasan cuando quien mira es la administradora
+  webSales?: WebSale[]; // ventas web: SOLO se pasan cuando quien mira es la administradora
   sales?: Sale[]; // para mostrar el detalle de ventas del día (lo mismo que trae el PDF)
   onClose: () => void;
 }
@@ -75,7 +75,7 @@ export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, s
             const webTotal = web.reduce((a, w) => a + getWebSaleTotal(w), 0);
             return (
               <div className="rounded-xl border border-[#8c3a4b]/25 bg-[#8c3a4b]/5 px-3 py-2.5">
-                <p className="text-[10px] font-black text-[#8c3a4b] uppercase tracking-widest">Ventas en línea · solo administradora</p>
+                <p className="text-[10px] font-black text-[#8c3a4b] uppercase tracking-widest">Ventas web · solo administradora</p>
                 <div className="flex justify-between text-sm mt-1"><span className="font-bold text-slate-600">{web.length} venta(s) web (no entran a la caja de la tienda)</span><span className="font-black text-slate-800">{formatCurrency(webTotal)}</span></div>
                 <div className="flex justify-between text-sm border-t border-[#8c3a4b]/15 mt-1.5 pt-1.5"><span className="font-black text-slate-700 uppercase">Tienda + web</span><span className="font-black text-[#1a8a72]">{formatCurrency(c.totalSold - (c.returnsTotal || 0) + webTotal)}</span></div>
               </div>

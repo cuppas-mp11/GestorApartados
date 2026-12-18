@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { downloadStyledExcel, Cell } from '../excelStyle';
-import { Sale, SaleStatus, UserRole } from '../types';
-import { formatDate, formatCurrency, getSaleTotal, getSaleItemsCount, paymentMethodLabel, getDisplayName, isSameLocalDay, getLocalDateStr, isDateInRange } from '../utils';
+import { Sale, SaleStatus, UserRole, PaymentMethod } from '../types';
+import { formatDate, formatCurrency, getSaleTotal, getSaleItemsCount, paymentMethodLabel, getDisplayName, isSameLocalDay, getLocalDateStr, isDateInRange, PAYMENT_METHODS } from '../utils';
 
 interface SalesHistoryProps {
   sales: Sale[];
@@ -21,6 +21,7 @@ const paymentBadgeStyles: Record<string, string> = {
 
 export const SalesHistory: React.FC<SalesHistoryProps> = ({ sales, onCancel, onEditSale, role, aliases }) => {
   const [filter, setFilter] = useState<'ALL' | 'CANCELLED'>('ALL');
+  const [methodFilter, setMethodFilter] = useState<'ALL' | 'DISCOUNT' | PaymentMethod>('ALL');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
 
@@ -45,6 +46,8 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ sales, onCancel, onE
   const filtered = sales
     .filter((s) => {
       if (filter === 'CANCELLED' && s.status !== SaleStatus.CANCELLED) return false;
+      if (methodFilter === 'DISCOUNT' && !s.items.some((it) => (it.discount || 0) > 0)) return false;
+      if (methodFilter !== 'ALL' && methodFilter !== 'DISCOUNT' && !s.payments.some((p) => p.method === methodFilter)) return false;
       const lo = start || '0000-01-01';
       const hi = end || '9999-12-31';
       return isDateInRange(s.date, lo, hi);
@@ -148,6 +151,14 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({ sales, onCancel, onE
           >
             Descargar Excel
           </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={() => setMethodFilter('ALL')} className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition ${methodFilter === 'ALL' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>Todos</button>
+          {PAYMENT_METHODS.map((m) => (
+            <button key={m.value} onClick={() => setMethodFilter(m.value)} className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition ${methodFilter === m.value ? 'bg-[#2bb297] text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>{m.label}</button>
+          ))}
+          <button onClick={() => setMethodFilter('DISCOUNT')} className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition ${methodFilter === 'DISCOUNT' ? 'bg-[#8c3a4b] text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`}>Con descuento</button>
         </div>
 
         {rangeInvalid ? (

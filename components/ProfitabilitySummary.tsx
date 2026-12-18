@@ -73,7 +73,7 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
   const returnAdj = -returnsRevenue + recoveredCost - damageLoss;
   const returnCommissionAdj = returnAdj * ((settings.vendorCommissionPercent || 0) / 100);
   const profitAfterCommission = breakdown.profitAfterCommission + returnAdj - returnCommissionAdj;
-  // Ventas en línea: línea aparte, con sus propios costos y comisión (0% por ahora).
+  // Ventas web: línea aparte, con sus propios costos y comisión (0% por ahora).
   const web = calculateWebProfitability(getWebSalesInRange(webSales, start, end), garmentPrices, settings, webSettings);
   const finalProfit = profitAfterCommission + web.profitAfterCommission + writeOffTotal - expensesTotal;
 
@@ -102,10 +102,10 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
       ['GANANCIA NETA (base de comisión)', breakdown.netProfit],
       [`Comisión de vendedora (${settings.vendorCommissionPercent}%)`, -breakdown.vendorCommission],
       ['Ganancia después de comisión', breakdown.profitAfterCommission],
-      ['Ventas en línea: ingresos', web.revenue],
-      ['Ventas en línea: costos (ropa, empaque, envío, tarjeta, IVA)', -(web.revenue - web.netProfit)],
-      [`Ventas en línea: comisión (${webSettings.vendorCommissionPercent || 0}%)`, -web.commission],
-      ['Ventas en línea: ganancia', web.profitAfterCommission],
+      ['Ventas web: ingresos', web.revenue],
+      ['Ventas web: costos (ropa, empaque, envío, tarjeta, IVA)', -(web.revenue - web.netProfit)],
+      [`Ventas web: comisión (${webSettings.vendorCommissionPercent || 0}%)`, -web.commission],
+      ['Ventas web: ganancia', web.profitAfterCommission],
       ['Abonos no reclamados (saldos dados de baja)', writeOffTotal],
       ['Gastos fijos/variables del periodo', -expensesTotal],
       ['GANANCIA FINAL', finalProfit],
@@ -222,7 +222,7 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
         <Row label="Ganancia después de comisión" value={profitAfterCommission} bold />
         {(web.salesCount > 0 || webSales.length > 0) && (
           <>
-            <Row label="Ventas en línea" value={web.profitAfterCommission} bold sub={`${web.salesCount} venta(s) · ${web.itemsSold} prenda(s) · ingresos ${formatCurrency(web.revenue)}`} positive />
+            <Row label="Ventas web" value={web.profitAfterCommission} bold sub={`${web.salesCount} venta(s) · ${web.itemsSold} prenda(s) · ingresos ${formatCurrency(web.revenue)}`} positive />
             <p className="text-[9px] text-slate-400 font-bold px-3 -mt-1">
               Costo ropa {formatCurrency(web.cogsGarment)} · empaque {formatCurrency(web.cogsItemCosts + web.cogsOrderCosts)} · envío {formatCurrency(web.shippingCost)} · tarjeta/IVA {formatCurrency(web.cardFee + web.invoiceTax)}
               {web.commission > 0 ? ` · comisión ${formatCurrency(web.commission)}` : ''}
