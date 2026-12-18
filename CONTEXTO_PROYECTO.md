@@ -208,3 +208,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v45: Filtros por método de pago (+Con descuento) en Historial de ventas; "Ventas en línea" renombrado a "Ventas web"; botones y icono de Ventas web en color vino como la tarjeta de Inicio.
 
 - v46: Catálogo: aviso/bloqueo de código repetido (formulario y Excel), código sugerido (PREFIJO-PRECIO según la categoría; joyas A+siguiente número), nombre se completa con la categoría, lista de categorías existentes.
+
+- v47: Catálogo: el código se crea automático (3 letras del nombre + precio; joyas A+siguiente), editable a mano con "Volver al automático"; label "Nombre de la prenda"; joyas sin nombre usan su código como nombre.

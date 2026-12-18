@@ -31,23 +31,28 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
   // ---- Ayudas para crear códigos ----
   // El catálogo sigue el patrón PREFIJO-PRECIO (BLU-60 = blusa de Q60) y las joyas A + número.
   const strip = (t: string) => normalizeText(t).replace(/[^a-z0-9]/g, '');
-  const existing = items.find((i) => normalizeText(i.code.trim()) === normalizeText(code.trim()));
+  const isJewelryCat = normalizeText(category.trim()).startsWith('joyeria');
   const suggestedCode = (() => {
-    const key = normalizeText((category || name).trim());
-    if (!key) return '';
-    if (key.startsWith('joyeria')) {
+    const key = normalizeText((name || category).trim());
+    if (!key && !isJewelryCat) return '';
+    if (isJewelryCat || key.startsWith('joyeria')) {
       const nums = items.map((i) => /^A(\d+)$/i.exec(i.code.trim())).filter(Boolean).map((m) => parseInt(m![1], 10)).filter((n) => n <= 1000);
       return `A${(nums.length ? Math.max(...nums) : 0) + 1}`;
     }
-    const same = items.filter((i) => normalizeText((i.category || i.name).trim()) === key && i.code.includes('-'));
+    const same = items.filter((i) => (normalizeText(i.name.trim()) === key || normalizeText((i.category || '').trim()) === key) && i.code.includes('-'));
     const counts: Record<string, number> = {};
     same.forEach((i) => { const pf = i.code.split('-')[0].toUpperCase(); counts[pf] = (counts[pf] || 0) + 1; });
     const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-    const prefix = best || strip((category || name).trim()).slice(0, 3).toUpperCase();
+    const prefix = best || strip((name || category).trim()).slice(0, 3).toUpperCase();
     if (!prefix) return '';
     const pr = parseFloat(price);
     return pr > 0 ? `${prefix}-${Number.isInteger(pr) ? pr : pr}` : `${prefix}-`;
   })();
+  // El código se arma solo (3 letras del nombre + precio, o A + número en joyas). Si la administradora
+  // lo escribe a mano, se respeta lo que escribió.
+  const codeVal = code !== '' ? code : suggestedCode;
+  const codeIncomplete = codeVal.endsWith('-');
+  const existing = codeVal ? items.find((i) => normalizeText(i.code.trim()) === normalizeText(codeVal.trim())) : undefined;
   const categoryOptions = Array.from(new Set(items.map((i) => (i.category || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
 
   const handleAdd = (e: React.FormEvent) => {
@@ -55,20 +60,21 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
     const parsedPrice = parseFloat(price);
 
     // Validación: precio debe ser un número válido mayor a 0
-    if (!name || !code || isNaN(parsedPrice) || parsedPrice <= 0) {
+    const finalName = name.trim() || (isJewelryCat ? codeVal.trim().toUpperCase() : '');
+    if (!finalName || !codeVal || codeIncomplete || isNaN(parsedPrice) || parsedPrice <= 0) {
       setFormError('Revisa los datos: el precio debe ser un número mayor a 0.');
       return;
     }
-    if (items.some((i) => normalizeText(i.code.trim()) === normalizeText(code.trim()))) {
-      setFormError(`El código ${code.trim().toUpperCase()} ya existe en el catálogo.`);
+    if (items.some((i) => normalizeText(i.code.trim()) === normalizeText(codeVal.trim()))) {
+      setFormError(`El código ${codeVal.trim().toUpperCase()} ya existe en el catálogo.`);
       return;
     }
     setFormError('');
 
     const newItem: InventoryItem = {
       id: generateId(),
-      name,
-      code: code.toUpperCase(),
+      name: finalName,
+      code: codeVal.trim().toUpperCase(),
       category: category.trim(),
       basePrice: parsedPrice
     };
@@ -194,33 +200,32 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
           <form onSubmit={handleAdd} className="space-y-4 mb-6 bg-[#2bb297]/5 p-4 rounded-xl border border-[#2bb297]/10">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                <div>
-                <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Código</label>
+                <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Código {code === '' && <span className="normal-case text-slate-400 font-bold">(automático)</span>}</label>
                 <input
                   type="text"
-                  placeholder="Ej. BLU-65"
-                  className={`w-full px-3 py-2 border rounded-lg text-sm ${existing ? 'border-[#8c3a4b]' : ''}`}
-                  value={code}
+                  placeholder="Se crea solo: BLU-65"
+                  className={`w-full px-3 py-2 border rounded-lg text-sm font-black ${existing ? 'border-[#8c3a4b]' : ''} ${code === '' ? 'bg-slate-50 text-slate-600' : ''}`}
+                  value={codeVal}
                   onChange={e => setCode(e.target.value)}
-                  required
                 />
+                {code !== '' && (
+                  <button type="button" className="mt-1 text-[11px] font-black text-[#1a8a72] underline" onClick={() => setCode('')}>Volver al código automático</button>
+                )}
                 {existing && (
                   <p className="mt-1 text-[11px] font-bold text-[#8c3a4b]">Ya existe: {existing.code} · {existing.name} · {formatCurrency(existing.basePrice)}</p>
                 )}
-                {!existing && !code.trim() && suggestedCode && (
-                  <p className="mt-1 text-[11px] font-bold text-slate-400">
-                    Sugerido: <button type="button" className="text-[#1a8a72] underline font-black" onClick={() => setCode(suggestedCode)}>{suggestedCode}</button>
-                  </p>
+                {!existing && codeIncomplete && (
+                  <p className="mt-1 text-[11px] font-bold text-slate-400">Escribe el precio para completar el código.</p>
                 )}
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Nombre del Grupo</label>
+                <label className="block text-[10px] font-bold text-[#2bb297] uppercase mb-1">Nombre de la prenda</label>
                 <input
                   type="text"
-                  placeholder="Ej. Blusa (igual que la categoría)"
+                  placeholder="Ej. Blusa"
                   className="w-full px-3 py-2 border rounded-lg text-sm"
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  required
                 />
               </div>
             </div>
@@ -233,7 +238,7 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({ items, lots,
                 className="w-full px-3 py-2 border rounded-lg text-sm"
                 value={category}
                 onChange={e => setCategory(e.target.value)}
-                onBlur={() => { if (!name.trim() && category.trim()) setName(category.trim()); }}
+                onBlur={() => { if (!name.trim() && category.trim() && !isJewelryCat) setName(category.trim()); }}
               />
               <datalist id="inv-categories">{categoryOptions.map((c) => <option key={c} value={c} />)}</datalist>
             </div>
