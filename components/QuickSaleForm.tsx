@@ -202,6 +202,10 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
   const validRows = rows.filter((r) => r.garmentId !== '');
   const rowComputations = new Map(rows.map((r) => [r.id, computeRow(r)]));
   const rowTotal = validRows.reduce((acc, r) => acc + (rowComputations.get(r.id)?.lineTotal || 0), 0);
+  const missingLotText = validRows
+    .filter((r) => rowComputations.get(r.id)?.needsLotChoice && !r.lotId)
+    .map((r) => r.code)
+    .join(', ');
   const rowReady = validRows.length > 0 && validRows.every((r) => rowComputations.get(r.id)?.ready);
 
   const commitRow = async (payments: SalePayment[]) => {
@@ -509,9 +513,11 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                         <div className="mt-3">
                           {c.needsLotChoice ? (
                             <>
+                              <div className={row.lotId ? '' : 'rounded-xl bg-[#c9a876]/20 border-2 border-[#c9a876] p-2'}>
                               <label className="block text-[9px] font-black text-[#1a8a72] uppercase mb-1">
                                 Lote / etiqueta de la prenda <span className="normal-case text-slate-400">— según lo que diga la etiqueta física</span>
                               </label>
+                              {!row.lotId && <p className="text-[11px] font-black text-[#8a6a3f] mb-1.5">👇 Elige el lote para continuar</p>}
                               <LotPicker
                                 value={row.lotId}
                                 onChange={(id) => updateRow(row.id, { lotId: id })}
@@ -547,6 +553,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                                   </p>
                                 );
                               })()}
+                              </div>
                             </>
                           ) : c.selectedLot ? (() => {
                             const badgeStyle = getLotColorStyle(c.selectedLot.color);
@@ -782,7 +789,11 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
 
                 <div className={`mt-3 text-[11px] font-black ${amountsMatch(combinedTotal, rowTotal) ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
                   Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(rowTotal)}
-                  {amountsMatch(combinedTotal, rowTotal) ? ' ✓' : ''}
+                  {amountsMatch(combinedTotal, rowTotal)
+                    ? ' ✓'
+                    : combinedTotal < rowTotal
+                    ? ` — faltan ${formatCurrency(rowTotal - combinedTotal)}`
+                    : ` — sobran ${formatCurrency(combinedTotal - rowTotal)}`}
                 </div>
 
                 <div className={`mt-3 text-[10px] font-bold ${combinedComplete ? 'text-[#1a8a72]' : 'text-slate-400'}`}>
@@ -806,7 +817,11 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
           </div>
         </div>
 
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex-shrink-0 flex items-center justify-between gap-3">
+        <div className="border-t border-slate-100 bg-slate-50 flex-shrink-0">
+        {missingLotText && (
+          <p className="px-4 pt-3 text-[11px] font-black text-[#8a6a3f]">☝️ Falta elegir el lote de {missingLotText} para poder guardar.</p>
+        )}
+        <div className="p-4 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={discardSale}
@@ -823,6 +838,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
           >
             {saving ? 'Guardando...' : 'Guardar'}
           </button>
+        </div>
         </div>
       </div>
     </div>

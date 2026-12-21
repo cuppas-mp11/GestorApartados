@@ -311,7 +311,7 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
                   })}
                 </div>
                 <div className={`mt-3 text-[11px] font-black ${Math.abs(combinedTotal - due) < 0.01 ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
-                  Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(due)}{Math.abs(combinedTotal - due) < 0.01 ? ' ✓' : ''}
+                  Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(due)}{Math.abs(combinedTotal - due) < 0.01 ? ' ✓' : combinedTotal < due ? ` — faltan ${formatCurrency(due - combinedTotal)}` : ` — sobran ${formatCurrency(combinedTotal - due)}`}
                 </div>
               </div>
             )}
