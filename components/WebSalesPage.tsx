@@ -293,13 +293,17 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
                     const active = camounts[m] !== undefined;
                     return (
                       <div key={m}>
-                      <label className="flex items-center gap-2">
-                        <input type="checkbox" checked={active} className="w-4 h-4 accent-[#2bb297]"
-                          onChange={(e) => setCamounts((prev) => { const n = { ...prev }; if (e.target.checked) n[m] = ''; else delete n[m]; return n; })} />
-                        <span className="text-xs font-bold text-slate-700 w-40">{paymentMethodLabel(m)}</span>
+                      <div className="flex items-center gap-2">
+                        <div className="w-44 shrink-0">
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={active} className="w-4 h-4 accent-[#2bb297]"
+                            onChange={(e) => setCamounts((prev) => { const n = { ...prev }; if (e.target.checked) n[m] = ''; else delete n[m]; return n; })} />
+                          <span className="text-xs font-bold text-slate-700">{paymentMethodLabel(m)}</span>
+                        </label>
+                        </div>
                         {active && <input type="number" min="0" step="any" className="w-28 px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-right" value={camounts[m]} placeholder="0.00"
                           onChange={(e) => setCamounts((prev) => ({ ...prev, [m]: e.target.value }))} />}
-                      </label>
+                      </div>
                       {m === 'balance' && active && (
                         <select className={`${inputCls} mt-1.5 ml-6 !w-[calc(100%-1.5rem)]`} value={combCredit} onChange={(e) => setCombCredit(e.target.value)}>
                           <option value="">-- Clienta con saldo --</option>
@@ -310,8 +314,8 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
                     );
                   })}
                 </div>
-                <div className={`mt-3 text-[11px] font-black ${Math.abs(combinedTotal - due) < 0.01 ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
-                  Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(due)}{Math.abs(combinedTotal - due) < 0.01 ? ' ✓' : combinedTotal < due ? ` — faltan ${formatCurrency(due - combinedTotal)}` : ` — sobran ${formatCurrency(combinedTotal - due)}`}
+                <div className={`mt-3 text-[11px] font-medium ${Math.abs(combinedTotal - due) < 0.01 ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
+                  Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(due)}{Math.abs(combinedTotal - due) < 0.01 ? <span className="font-black"> ✓</span> : combinedTotal < due ? <span className="font-black"> — faltan {formatCurrency(due - combinedTotal)}</span> : <span className="font-black"> — sobran {formatCurrency(combinedTotal - due)}</span>}
                 </div>
               </div>
             )}

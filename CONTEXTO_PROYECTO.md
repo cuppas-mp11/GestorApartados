@@ -214,3 +214,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v48: Código automático por palabra (3 letras por palabra: BLUDEP, SALBAN), usa el prefijo existente si el nombre ya está en el catálogo, y alternativa de consonantes (PNL) si el prefijo ya es de otra prenda.
 
 - v49: Pago combinado muestra "faltan/sobran Q" (tienda y web); lote sin elegir se resalta en dorado con "Elige el lote para continuar" y aviso sobre el botón Guardar con los códigos que faltan.
+
+- v50: Pago combinado: solo la casilla y su nombre activan el método (el resto de la fila ya no); "Suma actual" en texto normal y solo "faltan/sobran" en negrita (tienda y web).

@@ -741,14 +741,18 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                     const active = combinedAmounts[m.value] !== undefined;
                     return (
                       <div key={m.value}>
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={active}
-                            onChange={(e) => toggleCombinedMethod(m.value, e.target.checked)}
-                            className="w-4 h-4 accent-[#2bb297]"
-                          />
-                          <span className="text-xs font-bold text-slate-700 w-40">{m.label}</span>
+                        <div className="flex items-center gap-2">
+                          <div className="w-44 shrink-0">
+                          <label className="inline-flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={active}
+                              onChange={(e) => toggleCombinedMethod(m.value, e.target.checked)}
+                              className="w-4 h-4 accent-[#2bb297]"
+                            />
+                            <span className="text-xs font-bold text-slate-700">{m.label}</span>
+                          </label>
+                          </div>
                           {active && (
                             <input
                               type="number"
@@ -760,7 +764,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                               placeholder="0.00"
                             />
                           )}
-                        </label>
+                        </div>
                         {m.value === 'balance' && active && showCombinedBalancePicker && (
                           <div className="mt-2 ml-6">
                             <CreditCustomerPicker
@@ -787,13 +791,13 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                   })}
                 </div>
 
-                <div className={`mt-3 text-[11px] font-black ${amountsMatch(combinedTotal, rowTotal) ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
+                <div className={`mt-3 text-[11px] font-medium ${amountsMatch(combinedTotal, rowTotal) ? 'text-[#1a8a72]' : 'text-[#8c3a4b]'}`}>
                   Suma actual: {formatCurrency(combinedTotal)} de {formatCurrency(rowTotal)}
                   {amountsMatch(combinedTotal, rowTotal)
-                    ? ' ✓'
+                    ? <span className="font-black"> ✓</span>
                     : combinedTotal < rowTotal
-                    ? ` — faltan ${formatCurrency(rowTotal - combinedTotal)}`
-                    : ` — sobran ${formatCurrency(combinedTotal - rowTotal)}`}
+                    ? <span className="font-black"> — faltan {formatCurrency(rowTotal - combinedTotal)}</span>
+                    : <span className="font-black"> — sobran {formatCurrency(combinedTotal - rowTotal)}</span>}
                 </div>
 
                 <div className={`mt-3 text-[10px] font-bold ${combinedComplete ? 'text-[#1a8a72]' : 'text-slate-400'}`}>
