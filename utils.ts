@@ -210,7 +210,7 @@ const normalizeName = (s: string): string =>
 
 export const isNoColorItem = (inv: { code: string; name: string; category?: string }): boolean => {
   const n = normalizeName(inv.name);
-  return n.startsWith('oferta') || n === 'pieza verano' || isJewelry(inv);
+  return n.startsWith('oferta') || n.startsWith('liquidacion') || n === 'pieza verano' || isJewelry(inv);
 };
 
 // Registro de códigos sin color (se actualiza desde App cuando cambia el catálogo),

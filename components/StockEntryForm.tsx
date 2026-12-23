@@ -5,22 +5,26 @@ import { InventoryItem, Lot, LotColorSettings } from '../types';
 import {
   generateId, parseLocalDateInput, formatCurrency, getLocalDateStr,
   buildColorLotLabel, getLotColorForDate, getNextColorBlockStart, getLotColorStyle, formatLotColorCode, isNoColorItem,
+  buildCodePrefix,
 } from '../utils';
 
 interface StockEntryFormProps {
   inventory: InventoryItem[];
   onSubmit: (lots: Lot[]) => void;
+  // Crea en el catálogo las prendas de liquidación que aún no existan (ej. LIQSUE-30).
+  onAddInventoryItems?: (items: InventoryItem[]) => void | Promise<void>;
   lotColorSettings: LotColorSettings;
 }
 
 interface EntryRow {
-  liquidation?: boolean; // entra sin color, sin descuentos y a precio fijo (liquidación)
+  liquidation?: boolean; // va al "canasto" de liquidación de esa prenda (sin color, sin lote que elegir al vender)
+  liqPrice?: string; // precio de liquidación (define el código, ej. LIQSUE-30)
   id: string;
   code: string; // InventoryItem.id
   quantity: number;
 }
 
-export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSubmit, lotColorSettings }) => {
+export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSubmit, onAddInventoryItems, lotColorSettings }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [note, setNote] = useState('');
   const [entryDate, setEntryDate] = useState(getLocalDateStr());
@@ -55,13 +59,32 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
     const realDate = realDateObj.toISOString();
     const noColorLabel = `SIN COLOR ${formatLotColorCode(chosenDate)}`;
     const liquidationLabel = `LIQUIDACIÓN ${formatLotColorCode(chosenDate)}`;
-    const newLots: Lot[] = validRows.map((r) => {
+    // Liquidación: cada prenda va a su propia "Liquidación <prenda>" (ej. LIQSUE-30). Si no existe en
+    // el catálogo se crea aquí. Al vender no se elige lote: sale del canasto.
+    const newCatalog: InventoryItem[] = [];
+    const resolveTarget = (r: EntryRow): InventoryItem => {
       const inv = inventory.find((i) => i.id === r.code)!;
-      const noColor = isNoColorItem(inv) || !!r.liquidation;
+      if (!r.liquidation || isNoColorItem(inv)) return inv;
+      const price = parseFloat(r.liqPrice || '');
+      const code = `LIQ${buildCodePrefix(inv.name)}-${price}`;
+      const found = [...inventory, ...newCatalog].find((i) => i.code.toUpperCase() === code.toUpperCase());
+      if (found) return found;
+      const created: InventoryItem = { id: generateId(), code, name: `Liquidación ${inv.name}`, category: `Liquidación ${inv.category || inv.name}`, basePrice: price };
+      newCatalog.push(created);
+      return created;
+    };
+    const missingPrice = validRows.find((r) => { const inv = inventory.find((i) => i.id === r.code); return r.liquidation && inv && !isNoColorItem(inv) && !(parseFloat(r.liqPrice || '') > 0); });
+    if (missingPrice) {
+      alert('Escribe el precio de liquidación de las prendas marcadas como "Liquidación".');
+      return;
+    }
+    const newLots: Lot[] = validRows.map((r) => {
+      const inv = resolveTarget(r);
+      const noColor = isNoColorItem(inv);
       return {
         id: generateId(),
         code: inv.code,
-        label: isNoColorItem(inv) ? noColorLabel : r.liquidation ? liquidationLabel : label,
+        label: inv.name.toLowerCase().startsWith('liquidaci') ? liquidationLabel : noColor ? noColorLabel : label,
         entryDate: chosenDate,
         ...(useNext ? { receivedDate: realDate } : {}),
         quantityIn: r.quantity,
@@ -71,6 +94,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
       };
     });
 
+    if (newCatalog.length > 0) onAddInventoryItems?.(newCatalog);
     onSubmit(newLots);
     setRows([{ id: generateId(), code: '', quantity: 1 }]);
     setNote('');
@@ -158,6 +182,13 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                       </label>
                     ); })()}
                   </div>
+                  {row.liquidation && (() => { const sel = inventory.find((i) => i.id === row.code); if (!sel || isNoColorItem(sel)) return null; const pr = parseFloat(row.liqPrice || ''); return (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 bg-[#c9a876]/10 border border-[#c9a876]/40 rounded-lg px-2.5 py-2">
+                      <span className="text-[10px] font-black text-[#8a6a3f] whitespace-nowrap">Precio de liquidación Q</span>
+                      <input type="number" min="0" step="any" className="w-20 px-2 py-1 border border-slate-200 rounded-md text-xs font-bold text-right bg-white" value={row.liqPrice || ''} onChange={(e) => updateRow(row.id, { liqPrice: e.target.value })} placeholder="30" />
+                      <span className="text-[10px] font-bold text-slate-500">{pr > 0 ? `→ Liquidación ${sel.name} (LIQ${buildCodePrefix(sel.name)}-${pr}). Al vender no se elige lote.` : 'Define el precio y el código de esta liquidación.'}</span>
+                    </div>
+                  ); })()}
                 </div>
               ))
             )}

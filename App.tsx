@@ -2303,7 +2303,7 @@ const App: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
                 <InventoryManager items={inventory} lots={lots} reservations={reservations} onUpdate={handleInventoryUpdate} role={role} onEditPrice={editInventoryPrice} />
                 {role === 'admin' && (
-                  <StockEntryForm inventory={inventory} onSubmit={addStockEntry} lotColorSettings={lotColorSettings} />
+                  <StockEntryForm inventory={inventory} onSubmit={addStockEntry} onAddInventoryItems={(items) => handleInventoryUpdate([...inventory, ...items])} lotColorSettings={lotColorSettings} />
                 )}
                 <ColorCalendar settings={lotColorSettings} />
                 <LotsPanel

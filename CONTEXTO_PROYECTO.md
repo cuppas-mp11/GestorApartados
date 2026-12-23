@@ -220,3 +220,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v51: Entrega de mercadería: casilla "Liquidación" por prenda -> lote sin color ("LIQUIDACIÓN dd/mm"), sin descuentos por días, precio fijo del código (ej. SUE-30).
 
 - v52: Entrega de mercadería: contador de prendas en el título (suma de cantidades de las filas con prenda elegida).
+
+- v53: Liquidación como "canasto": casilla Liquidación pide precio y crea/usa el código LIQ<PRENDA>-<precio> (nombre/categoría "Liquidación <prenda>"); los lotes de código sin color ya no se eligen al vender (venta sale del canasto, FIFO interno por addSale). Aplica también a Oferta/Joyas/Pieza verano. isNoColorItem incluye "liquidacion".

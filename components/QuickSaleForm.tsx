@@ -50,6 +50,7 @@ const emptyRow = (): QuickRow => ({ id: generateId(), garmentId: '', code: '', n
 interface RowComputed {
   lotsForRow: Lot[];
   needsLotChoice: boolean;
+  basket: boolean; // prenda sin color (liquidación/oferta): no se elige lote, sale del "canasto"
   selectedLot: Lot | null;
   available: number;
   effectivePrice: number;
@@ -116,7 +117,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     setRows((prev) => prev.map((r) => {
       if (!r.garmentId) return r;
       const cands = lotsForCodeOn(r.code, dateStr);
-      return { ...r, lotId: cands.length === 1 ? cands[0].id : '' };
+      return { ...r, lotId: cands.length === 1 && !!cands[0].color ? cands[0].id : '' };
     }));
     resetPaymentUi();
   };
@@ -132,9 +133,14 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
 
   const computeRow = (row: QuickRow): RowComputed => {
     const lotsForRow = row.code ? lotsForCode(row.code) : [];
-    const needsLotChoice = lotsForRow.length > 1;
-    const selectedLot = lotsForRow.find((l) => l.id === row.lotId) || null;
-    const available = row.lotId ? availableForLot(row.lotId, row.id) : 0;
+    // Si ninguno de los lotes de este código tiene color (liquidación, oferta, joyas...) no hay nada
+    // que elegir: se vende del canasto y el sistema descuenta de los lotes más antiguos.
+    const basket = lotsForRow.length > 0 && lotsForRow.every((l) => !l.color);
+    const needsLotChoice = lotsForRow.length > 1 && !basket;
+    const selectedLot = basket ? null : lotsForRow.find((l) => l.id === row.lotId) || null;
+    const basketTotal = basket ? lotsForRow.reduce((a, l) => a + l.quantityRemaining, 0) : 0;
+    const basketUsedElsewhere = basket ? rows.filter((r) => r.id !== row.id && r.code === row.code).reduce((a, r) => a + r.quantity, 0) : 0;
+    const available = basket ? Math.max(0, basketTotal - basketUsedElsewhere) : row.lotId ? availableForLot(row.lotId, row.id) : 0;
     const effectivePrice = selectedLot ? getEffectivePriceForLot(selectedLot, row.basePrice, lotColorSettings, asOf) : row.basePrice;
     const autoLotDiscount = Math.max(0, row.basePrice - effectivePrice) * row.quantity;
     const lotDiscountAvailable = autoLotDiscount > 0;
@@ -145,8 +151,8 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const lineTotal = Math.max(0, subtotal - totalDiscount);
     const stage = selectedLot?.color ? getLotStage(selectedLot.entryDate, lotColorSettings, asOf) : null;
     const stageInfo = stage ? getStageInfo(stage, lotColorSettings) : null;
-    const ready = row.garmentId !== '' && !!row.lotId && row.quantity > 0 && row.quantity <= available;
-    return { lotsForRow, needsLotChoice, selectedLot, available, effectivePrice, lotDiscountTotal, lotDiscountAvailable, totalDiscount, subtotal, lineTotal, stage, stageInfo, ready };
+    const ready = row.garmentId !== '' && (basket || !!row.lotId) && row.quantity > 0 && row.quantity <= available;
+    return { lotsForRow, needsLotChoice, basket, selectedLot, available, effectivePrice, lotDiscountTotal, lotDiscountAvailable, totalDiscount, subtotal, lineTotal, stage, stageInfo, ready };
   };
 
   const resetPaymentUi = () => {
@@ -178,7 +184,11 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
           // (nada que elegir); si hay varios, queda sin elegir hasta que la
           // vendedora vea la etiqueta física y marque cuál es.
           const candidates = lotsForCode(inv.code);
-          if (candidates.length === 1) {
+          if (candidates.length > 0 && candidates.every((l) => !l.color)) {
+            // canasto (sin color): sin lote; la cantidad se limita al total disponible
+            updated.lotId = '';
+            updated.quantity = Math.max(1, Math.min(updated.quantity || 1, candidates.reduce((a, l) => a + l.quantityRemaining, 0)));
+          } else if (candidates.length === 1) {
             const only = candidates[0];
             updated.lotId = only.id;
             updated.quantity = Math.max(1, Math.min(updated.quantity || 1, availableForLot(only.id, row.id)));
@@ -230,7 +240,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
         quantity: r.quantity,
         pricePerUnit: r.basePrice,
         discount: c.totalDiscount,
-        lotId: r.lotId || undefined,
+        lotId: c.basket ? undefined : r.lotId || undefined,
         ...(r.noLotDiscount && c.lotDiscountAvailable ? { noLotDiscount: true } : {}),
       };
     });
@@ -334,7 +344,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const unresolvedRow = validRows.find((r) => !rowComputations.get(r.id)?.ready);
     if (unresolvedRow) {
       const c = rowComputations.get(unresolvedRow.id)!;
-      if (!unresolvedRow.lotId) {
+      if (!unresolvedRow.lotId && !c.basket) {
         setError(`Elige de qué lote/etiqueta es "${unresolvedRow.name}" antes de guardar.`);
       } else {
         setError(`Revisa la cantidad de "${unresolvedRow.name}" — no hay suficiente stock en ese lote (disponible: ${c.available}).`);
@@ -576,13 +586,13 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
                         <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
                           <div>
                             <label className="block text-[9px] font-black text-slate-400 uppercase mb-1">
-                              Cant. {row.lotId && <span className="text-slate-300 normal-case">(stock de ese lote: {c.available})</span>}
+                              Cant. {c.basket ? <span className="text-slate-300 normal-case">(disponibles: {c.available})</span> : row.lotId && <span className="text-slate-300 normal-case">(stock de ese lote: {c.available})</span>}
                             </label>
                             <QtyStepper
                               value={row.quantity}
                               min={1}
                               max={Math.max(1, c.available)}
-                              disabled={!row.lotId}
+                              disabled={!row.lotId && !c.basket}
                               onChange={(n) => updateRow(row.id, { quantity: n })}
                             />
                           </div>
