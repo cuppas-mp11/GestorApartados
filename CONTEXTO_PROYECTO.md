@@ -222,3 +222,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v52: Entrega de mercadería: contador de prendas en el título (suma de cantidades de las filas con prenda elegida).
 
 - v53: Liquidación como "canasto": casilla Liquidación pide precio y crea/usa el código LIQ<PRENDA>-<precio> (nombre/categoría "Liquidación <prenda>"); los lotes de código sin color ya no se eligen al vender (venta sale del canasto, FIFO interno por addSale). Aplica también a Oferta/Joyas/Pieza verano. isNoColorItem incluye "liquidacion".
+
+## v54 — Oferta siempre como canasto
+- QuickSaleForm: `basket` ahora es verdadero si el código es de prenda sin color (`isNoColorCode`: Oferta, Liquidación, Pieza verano, joyas) aunque tenga lotes viejos con color (ANTERIOR, ROJO 30/10…). No se pide lote; disponibles = suma de todos los lotes; la venta descuenta con FIFO.

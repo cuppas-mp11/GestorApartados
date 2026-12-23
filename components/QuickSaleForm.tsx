@@ -4,7 +4,7 @@ import { InventoryItem, Lot, Customer, Sale, SaleItem, SalePayment, PaymentMetho
 import { GarmentPicker } from './GarmentPicker';
 import { LotPicker } from './LotPicker';
 import { QtyStepper } from './QtyStepper';
-import { generateId, formatCurrency, getStockForCode, paymentMethodLabel, amountsMatch, PAYMENT_METHODS, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle, getLocalDateStr } from '../utils';
+import { generateId, formatCurrency, getStockForCode, paymentMethodLabel, amountsMatch, PAYMENT_METHODS, getCandidateLotsForCode, getEffectivePriceForLot, getLotStage, getStageInfo, getLotColorStyle, getLocalDateStr, isNoColorCode } from '../utils';
 import { CreditCustomerPicker } from './CreditCustomerPicker';
 
 type SaleDraft = Omit<Sale, 'id' | 'correlative' | 'soldByEmail' | 'status' | 'stockAllocations'>;
@@ -135,7 +135,7 @@ export const QuickSaleForm: React.FC<QuickSaleFormProps> = ({ onAdd, inventory, 
     const lotsForRow = row.code ? lotsForCode(row.code) : [];
     // Si ninguno de los lotes de este código tiene color (liquidación, oferta, joyas...) no hay nada
     // que elegir: se vende del canasto y el sistema descuenta de los lotes más antiguos.
-    const basket = lotsForRow.length > 0 && lotsForRow.every((l) => !l.color);
+    const basket = lotsForRow.length > 0 && (isNoColorCode(row.code) || lotsForRow.every((l) => !l.color));
     const needsLotChoice = lotsForRow.length > 1 && !basket;
     const selectedLot = basket ? null : lotsForRow.find((l) => l.id === row.lotId) || null;
     const basketTotal = basket ? lotsForRow.reduce((a, l) => a + l.quantityRemaining, 0) : 0;
