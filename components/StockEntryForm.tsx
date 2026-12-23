@@ -14,6 +14,7 @@ interface StockEntryFormProps {
 }
 
 interface EntryRow {
+  liquidation?: boolean; // entra sin color, sin descuentos y a precio fijo (liquidación)
   id: string;
   code: string; // InventoryItem.id
   quantity: number;
@@ -36,6 +37,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
   const label = buildColorLotLabel(entryDateObj, lotColorSettings);
   const color = getLotColorForDate(entryDateObj, lotColorSettings);
 
+  const totalUnits = rows.reduce((a, r) => a + (r.code && r.quantity > 0 ? r.quantity : 0), 0);
   const addRow = () => setRows([...rows, { id: generateId(), code: '', quantity: 1 }]);
   const removeRow = (id: string) => rows.length > 1 && setRows(rows.filter((r) => r.id !== id));
   const updateRow = (id: string, updates: Partial<EntryRow>) =>
@@ -52,13 +54,14 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
     const chosenDate = entryDateObj.toISOString();
     const realDate = realDateObj.toISOString();
     const noColorLabel = `SIN COLOR ${formatLotColorCode(chosenDate)}`;
+    const liquidationLabel = `LIQUIDACIÓN ${formatLotColorCode(chosenDate)}`;
     const newLots: Lot[] = validRows.map((r) => {
       const inv = inventory.find((i) => i.id === r.code)!;
-      const noColor = isNoColorItem(inv);
+      const noColor = isNoColorItem(inv) || !!r.liquidation;
       return {
         id: generateId(),
         code: inv.code,
-        label: noColor ? noColorLabel : label,
+        label: isNoColorItem(inv) ? noColorLabel : r.liquidation ? liquidationLabel : label,
         entryDate: chosenDate,
         ...(useNext ? { receivedDate: realDate } : {}),
         quantityIn: r.quantity,
@@ -98,7 +101,14 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
       <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden flex flex-col">
         <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
           <div>
-            <h2 className="text-lg font-bold text-slate-800">Nueva Entrega de Mercadería</h2>
+            <h2 className="text-lg font-bold text-slate-800">
+              Nueva Entrega de Mercadería
+              {totalUnits > 0 && (
+                <span className="ml-2 align-middle inline-block px-2.5 py-0.5 rounded-full bg-[#2bb297]/15 text-[#1a8a72] text-xs font-black">
+                  {totalUnits} prenda{totalUnits === 1 ? '' : 's'}
+                </span>
+              )}
+            </h2>
             <p className="text-[10px] text-slate-400 font-bold uppercase">
               Lote:{' '}
               <span
@@ -139,9 +149,14 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                   </div>
                   <div className="flex items-center gap-3">
                     <QtyStepper size="sm" value={row.quantity} min={1} onChange={(n) => updateRow(row.id, { quantity: n })} />
-                    {(() => { const sel = inventory.find((i) => i.id === row.code); return sel && isNoColorItem(sel) ? (
+                    {(() => { const sel = inventory.find((i) => i.id === row.code); if (!sel) return null; return isNoColorItem(sel) ? (
                       <span className="text-[10px] text-slate-400 whitespace-nowrap" title="Oferta, Pieza verano y Joyas no llevan color ni descuento">sin color</span>
-                    ) : null; })()}
+                    ) : (
+                      <label className="flex items-center gap-1 cursor-pointer" title="Entra sin color, sin descuentos por días y con el precio fijo de su código (ej. SUE-30 = Q30)">
+                        <input type="checkbox" className="w-3.5 h-3.5 accent-[#c9a876]" checked={!!row.liquidation} onChange={(e) => updateRow(row.id, { liquidation: e.target.checked })} />
+                        <span className={`text-[10px] font-black whitespace-nowrap ${row.liquidation ? 'text-[#8a6a3f]' : 'text-slate-400'}`}>Liquidación</span>
+                      </label>
+                    ); })()}
                   </div>
                 </div>
               ))

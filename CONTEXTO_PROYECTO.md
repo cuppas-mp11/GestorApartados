@@ -216,3 +216,7 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - v49: Pago combinado muestra "faltan/sobran Q" (tienda y web); lote sin elegir se resalta en dorado con "Elige el lote para continuar" y aviso sobre el botón Guardar con los códigos que faltan.
 
 - v50: Pago combinado: solo la casilla y su nombre activan el método (el resto de la fila ya no); "Suma actual" en texto normal y solo "faltan/sobran" en negrita (tienda y web).
+
+- v51: Entrega de mercadería: casilla "Liquidación" por prenda -> lote sin color ("LIQUIDACIÓN dd/mm"), sin descuentos por días, precio fijo del código (ej. SUE-30).
+
+- v52: Entrega de mercadería: contador de prendas en el título (suma de cantidades de las filas con prenda elegida).
