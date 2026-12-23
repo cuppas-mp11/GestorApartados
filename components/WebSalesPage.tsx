@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { WebCredit, WebItem, WebSale, WebSaleItem, WebSettings, SalePayment, PaymentMethod, UnitCostItem, InventoryItem } from '../types';
-import { formatCurrency, formatDate, generateId, getDisplayName, getLocalDateStr, getWebSaleItemsTotal, getWebSaleTotal, getWebSalesInRange, paymentMethodLabel, normalizeText } from '../utils';
+import { formatCurrency, formatDate, generateId, getDisplayName, getLocalDateStr, getWebSaleItemsTotal, getWebSaleTotal, getWebSalesInRange, paymentMethodLabel, normalizeText, buildCodePrefix, buildAltCodePrefix } from '../utils';
 import { confirmDialog } from './ConfirmDialog';
 import { GarmentPicker } from './GarmentPicker';
 import { QtyStepper } from './QtyStepper';
@@ -357,12 +357,32 @@ const CatalogTab: React.FC<Props> = ({ webItems, storeCatalog, onSaveItem, onDel
   const useStore = (id: string) => {
     setFromStore(id);
     const it = storeCatalog.find((i) => i.id === id);
-    if (it) { setCode(fixCode(it.code)); setName(it.name); }
+    if (it) { setName(it.name); setCode(''); }
   };
+  // El código se arma solo: 3 letras del nombre + precio web + "w" (Blusa a Q60 → BLU-60w).
+  // Si la prenda ya existe en la tienda con ese nombre se usa su mismo prefijo.
+  const suggestedCode = (() => {
+    const key = normalizeText(name.trim());
+    if (!key) return '';
+    const known = [...storeCatalog, ...webItems.map((w) => ({ code: w.code.replace(/w$/i, ''), name: w.name }))].filter((i) => i.code.includes('-'));
+    const counts: Record<string, number> = {};
+    known.filter((i) => normalizeText(i.name.trim()) === key).forEach((i) => { const pf = i.code.split('-')[0].toUpperCase(); counts[pf] = (counts[pf] || 0) + 1; });
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const usedByOther = (pf: string) => known.some((i) => i.code.split('-')[0].toUpperCase() === pf && normalizeText(i.name.trim()) !== key);
+    let prefix = best || buildCodePrefix(name);
+    if (!best && prefix && usedByOther(prefix)) {
+      const alt = buildAltCodePrefix(name);
+      prefix = alt && !usedByOther(alt) ? alt : '';
+    }
+    if (!prefix) return '';
+    const pr = num(price);
+    return pr > 0 ? `${prefix}-${pr}w` : '';
+  })();
+  const codeVal = code !== '' ? code : suggestedCode;
   const add = async () => {
     setError('');
-    const c = fixCode(code);
-    if (!c || !name.trim() || !(num(price) > 0)) { setError('Código, nombre y precio web son obligatorios.'); return; }
+    const c = fixCode(codeVal);
+    if (!c || !name.trim() || !(num(price) > 0)) { setError('Escribe el nombre y el precio web; el código se arma solo.'); return; }
     if (webItems.some((w) => normalizeText(w.code) === normalizeText(c))) { setError(`Ya existe ${c} en el catálogo web.`); return; }
     await onSaveItem({ id: generateId(), code: c, name: name.trim(), price: num(price), ...(cost.trim() ? { cost: num(cost) } : {}), createdAt: new Date().toISOString() });
     setCode(''); setName(''); setPrice(''); setCost(''); setFromStore('');
@@ -379,9 +399,13 @@ const CatalogTab: React.FC<Props> = ({ webItems, storeCatalog, onSaveItem, onDel
           <GarmentPicker options={storeOptions} value={fromStore} onChange={useStore} hideStock placeholder="-- Copiar nombre y código --" />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div><label className={labelCls}>Código (termina en w)</label><input className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} onBlur={() => setCode(fixCode(code))} placeholder="BLU-60w" /></div>
-          <div><label className={labelCls}>Nombre</label><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <div><label className={labelCls}>Nombre de la prenda</label><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Blusa" /></div>
           <div><label className={labelCls}>Precio web</label><input inputMode="decimal" className={inputCls} value={price} onChange={(e) => setPrice(e.target.value)} /></div>
+          <div>
+            <label className={labelCls}>Código (se arma solo)</label>
+            <input className={inputCls} value={codeVal} onChange={(e) => setCode(e.target.value)} onBlur={() => code && setCode(fixCode(code))} placeholder="BLU-60w" />
+            {code !== '' && <button type="button" onClick={() => setCode('')} className="text-[10px] font-bold text-slate-400 underline mt-1">Volver al código automático</button>}
+          </div>
           <div><label className={labelCls}>Costo de la prenda (opcional)</label><input inputMode="decimal" className={inputCls} value={cost} onChange={(e) => setCost(e.target.value)} placeholder="vacío = igual que tienda" /></div>
         </div>
         {error && <p className="text-xs font-bold text-[#8c3a4b]">{error}</p>}

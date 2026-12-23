@@ -225,3 +225,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 
 ## v54 — Oferta siempre como canasto
 - QuickSaleForm: `basket` ahora es verdadero si el código es de prenda sin color (`isNoColorCode`: Oferta, Liquidación, Pieza verano, joyas) aunque tenga lotes viejos con color (ANTERIOR, ROJO 30/10…). No se pide lote; disponibles = suma de todos los lotes; la venta descuenta con FIFO.
+
+## v55 — Catálogo web: código automático
+- WebSalesPage (CatalogTab): el código ya no se escribe; se arma con nombre + precio web ("Blusa" Q60 → BLU-60w). Usa el prefijo de la tienda si el nombre ya existe allí (o en el catálogo web), `buildCodePrefix`/`buildAltCodePrefix` si es nombre nuevo. Se puede editar a mano y hay "Volver al código automático". "Partir de una prenda de la tienda" ahora solo copia el nombre (el precio web se escribe aparte).
