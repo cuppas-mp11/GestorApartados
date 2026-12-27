@@ -181,15 +181,14 @@ export const formatLotColorCode = (entryDateISO: string): string => {
 };
 
 // Etiqueta completa de un lote nuevo: "ROSADO 23/10".
-// Si `date` cae en el ÚLTIMO día de su bloque de color (ej. jueves, cuando los bloques van de
-// viernes a jueves), devuelve el primer día del bloque siguiente; si no, null.
-export const getNextColorBlockStart = (date: Date, settings: LotColorSettings): Date | null => {
+// Primer día del bloque de color SIGUIENTE al de `date` (ej. el próximo viernes, cuando los
+// bloques van de viernes a jueves). Sirve para "empezar a exhibir la próxima semana".
+export const getNextColorBlockStart = (date: Date, settings: LotColorSettings): Date => {
   const first = parseLocalDateInput(settings.firstLotDate);
   first.setHours(0, 0, 0, 0);
   const d = new Date(date); d.setHours(0, 0, 0, 0);
   const days = Math.round((d.getTime() - first.getTime()) / 86400000);
-  if (((days % 7) + 7) % 7 !== 6) return null;
-  const next = new Date(d); next.setDate(next.getDate() + 1);
+  const next = new Date(d); next.setDate(next.getDate() + 7 - (((days % 7) + 7) % 7));
   return next;
 };
 
@@ -669,9 +668,10 @@ export const getReservationCashSince = (reservations: Reservation[], previous: D
 
 // Entrega de color más reciente (por fecha de entrada): a donde pasan las prendas de un apartado vencido.
 // Devuelve cualquiera de sus lotes (todos comparten etiqueta, color y fecha); las prendas sin color no cuentan.
+// Solo cuentan las entregas que ya se están exhibiendo (no las programadas para la próxima semana).
 export const getLatestColorDelivery = (lots: Lot[]): Lot | undefined =>
   [...lots]
-    .filter((l) => !!l.color && !isNoColorCode(l.code))
+    .filter((l) => !!l.color && !isNoColorCode(l.code) && calculateDaysPassed(l.entryDate) >= 0)
     .sort((a, b) => new Date(b.entryDate).getTime() - new Date(a.entryDate).getTime())[0];
 
 // Avisos de apartados: pendientes que ya vencieron y los que vencen en los próximos `withinDays` días.

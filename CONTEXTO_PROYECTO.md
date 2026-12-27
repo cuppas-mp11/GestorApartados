@@ -228,3 +228,8 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 
 ## v55 — Catálogo web: código automático
 - WebSalesPage (CatalogTab): el código ya no se escribe; se arma con nombre + precio web ("Blusa" Q60 → BLU-60w). Usa el prefijo de la tienda si el nombre ya existe allí (o en el catálogo web), `buildCodePrefix`/`buildAltCodePrefix` si es nombre nuevo. Se puede editar a mano y hay "Volver al código automático". "Partir de una prenda de la tienda" ahora solo copia el nombre (el precio web se escribe aparte).
+
+## v56 — Exhibir la próxima semana (26/12/2026)
+- StockEntryForm: la casilla de "entrega en jueves" ahora está disponible cualquier día: "Empezar a exhibir la próxima semana". Color, etiqueta y entryDate pasan al inicio del siguiente bloque; receivedDate guarda la fecha real. Las prendas sin color (oferta, liquidación, joyas) conservan la fecha real.
+- getLatestColorDelivery ignora entregas que aún no se exhiben (para apartados vencidos).
+- Inventario muestra "Se exhibe desde el …" en lotes programados. Sin reglas Firebase nuevas.

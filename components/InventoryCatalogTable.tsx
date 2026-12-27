@@ -174,7 +174,7 @@ export const InventoryCatalogTable: React.FC<InventoryCatalogTableProps> = ({ it
                       className="text-left rounded-xl border border-slate-200 hover:border-[#2bb297]/50 hover:shadow-md transition p-3"
                     >
                       <span className="inline-block text-xs font-black px-3 py-1 rounded-full" style={{ background: c.bg, color: c.text }}>{g.label}</span>
-                      <p className="text-[11px] text-slate-400 mt-2">Entró el {formatDate(g.entryDate)} · hace {calculateDaysPassed(g.entryDate)} día(s)</p>
+                      <p className="text-[11px] text-slate-400 mt-2">{calculateDaysPassed(g.entryDate) < 0 ? <>Se exhibe desde el {formatDate(g.entryDate)}</> : <>Entró el {formatDate(g.entryDate)} · hace {calculateDaysPassed(g.entryDate)} día(s)</>}</p>
                       {stage && <p className="text-[11px] text-slate-500">{stage.label}</p>}
                       <p className="text-sm mt-1.5"><span className="font-black text-[#1a8a72]">{g.remaining}</span> <span className="text-slate-400">de {g.received} prendas</span></p>
                     </button>

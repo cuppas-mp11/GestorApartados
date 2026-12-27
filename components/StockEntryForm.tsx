@@ -34,10 +34,10 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
   // configurado en Lotes por color — reemplaza la vieja etiqueta "ENE03".
   const [asNextBlock, setAsNextBlock] = useState(false);
   const realDateObj = parseLocalDateInput(entryDate);
-  // Entrega en el último día del bloque (jueves): puede contar como la del viernes siguiente.
+  // "Exhibir la próxima semana": la entrega toma el color y la fecha del siguiente bloque.
   const nextBlockStart = getNextColorBlockStart(realDateObj, lotColorSettings);
-  const useNext = asNextBlock && !!nextBlockStart;
-  const entryDateObj = useNext ? nextBlockStart! : realDateObj;
+  const useNext = asNextBlock;
+  const entryDateObj = useNext ? nextBlockStart : realDateObj;
   const label = buildColorLotLabel(entryDateObj, lotColorSettings);
   const color = getLotColorForDate(entryDateObj, lotColorSettings);
 
@@ -57,8 +57,8 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
 
     const chosenDate = entryDateObj.toISOString();
     const realDate = realDateObj.toISOString();
-    const noColorLabel = `SIN COLOR ${formatLotColorCode(chosenDate)}`;
-    const liquidationLabel = `LIQUIDACIÓN ${formatLotColorCode(chosenDate)}`;
+    const noColorLabel = `SIN COLOR ${formatLotColorCode(realDate)}`;
+    const liquidationLabel = `LIQUIDACIÓN ${formatLotColorCode(realDate)}`;
     // Liquidación: cada prenda va a su propia "Liquidación <prenda>" (ej. LIQSUE-30). Si no existe en
     // el catálogo se crea aquí. Al vender no se elige lote: sale del canasto.
     const newCatalog: InventoryItem[] = [];
@@ -81,12 +81,15 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
     const newLots: Lot[] = validRows.map((r) => {
       const inv = resolveTarget(r);
       const noColor = isNoColorItem(inv);
+      // Lo que no lleva color (oferta, liquidación, joyas) siempre cuenta desde que llegó.
+      const delayed = useNext && !noColor;
+      const lotDate = delayed ? chosenDate : realDate;
       return {
         id: generateId(),
         code: inv.code,
         label: inv.name.toLowerCase().startsWith('liquidaci') ? liquidationLabel : noColor ? noColorLabel : label,
-        entryDate: chosenDate,
-        ...(useNext ? { receivedDate: realDate } : {}),
+        entryDate: lotDate,
+        ...(delayed ? { receivedDate: realDate } : {}),
         quantityIn: r.quantity,
         quantityRemaining: r.quantity,
         note: note.trim(),
@@ -141,7 +144,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
               >
                 {label}
               </span>
-              {' '}(según la fecha elegida abajo)
+              {' '}(según lo elegido abajo)
             </p>
           </div>
           <button onClick={() => setIsOpen(false)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
@@ -212,14 +215,12 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                 onChange={(e) => { setEntryDate(e.target.value); setAsNextBlock(false); }}
                 max={getLocalDateStr()}
               />
-              {nextBlockStart && (
-                <label className="mt-2 flex items-start gap-2 bg-[#c9a876]/10 border border-[#c9a876]/40 rounded-lg p-2.5 cursor-pointer">
-                  <input type="checkbox" className="mt-0.5" checked={asNextBlock} onChange={(e) => setAsNextBlock(e.target.checked)} />
-                  <span className="text-[11px] font-bold text-[#8a6a3f] leading-snug">
-                    Esta entrega reemplaza la del viernes: usar el color de la semana siguiente y contar los días desde el viernes {nextBlockStart.getDate()}/{String(nextBlockStart.getMonth() + 1).padStart(2, '0')}.
-                  </span>
-                </label>
-              )}
+              <label className="mt-2 flex items-start gap-2 bg-[#c9a876]/10 border border-[#c9a876]/40 rounded-lg p-2.5 cursor-pointer">
+                <input type="checkbox" className="mt-0.5" checked={asNextBlock} onChange={(e) => setAsNextBlock(e.target.checked)} />
+                <span className="text-[11px] font-bold text-[#8a6a3f] leading-snug">
+                  Empezar a exhibir la próxima semana: etiqueta {buildColorLotLabel(nextBlockStart, lotColorSettings)}. Los días para descuento cuentan desde el {nextBlockStart.getDate()}/{String(nextBlockStart.getMonth() + 1).padStart(2, '0')}/{nextBlockStart.getFullYear()}.
+                </span>
+              </label>
             </div>
 
             <div>
