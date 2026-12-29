@@ -1,7 +1,7 @@
 import {
   CashPurchase, DailyClosing, Reservation, ReservationStatus, Lot, Sale, SaleItem, SalePayment, PaymentMethod, Customer,
   GarmentPriceEntry, Expense, ExpenseCategoryItem, ExpenseTemplate,
-  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings,
+  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings, WebPackage,
 } from './types';
 
 // Plazo de vencimiento centralizado (antes estaba repetido en 3 archivos distintos)
@@ -703,6 +703,27 @@ export const getPettyCashSnapshot = (closings: DailyClosing[], sales: Sale[], re
   const purchasesSince = getPurchasesSince(purchases, last, todayStr);
   return { baseDate: last.date, base: last.keptInBox, cashSince, purchasesSince, balance: last.keptInBox + cashSince - purchasesSince };
 };
+
+// ---- Paquetes web recogidos en tienda ----
+// Entregas desde el cierre anterior (misma regla que el efectivo de ventas) y efectivo en el sobre aparte.
+export const getPackageSummary = (packages: WebPackage[], previous: DailyClosing | undefined, untilDate: string) => {
+  const delivered = packages.filter((p) => {
+    if (p.status !== 'DELIVERED' || !p.deliveredAt) return false;
+    const d = getLocalDateStr(p.deliveredAt);
+    return d <= untilDate && (previous ? d > previous.date : d === untilDate);
+  });
+  const byMethod: Record<string, number> = {};
+  delivered.forEach((p) => (p.payments || []).forEach((x) => { byMethod[x.method] = (byMethod[x.method] || 0) + x.amount; }));
+  return { count: delivered.length, byMethod, cashDue: (previous?.packagesCashKept || 0) + (byMethod.cash || 0) };
+};
+
+// Ventas web para Finanzas: las de "paga al recoger" cuentan cuando se cobran, con el método usado.
+export const getPaidWebSales = (webSales: WebSale[], packages: WebPackage[]): WebSale[] =>
+  webSales.flatMap((s) => {
+    if (!s.payOnPickup) return [s];
+    const p = packages.find((x) => x.id === s.id);
+    return p?.status === 'DELIVERED' && p.deliveredAt ? [{ ...s, date: p.deliveredAt, payments: p.payments || [] }] : [];
+  });
 
 // ---- Dos fondos: caja chica (fondo fijo) y efectivo de ventas ----
 export const PETTY_CASH_FUND = 1000;

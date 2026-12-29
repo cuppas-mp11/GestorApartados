@@ -109,6 +109,16 @@ export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, s
             <p className={`text-center text-sm font-black py-2 ${cash.ok ? 'bg-[#e8f7f2] text-[#1a8a72]' : 'bg-[#fbeff1] text-[#8c3a4b]'}`}>{cash.label}</p>
           </div>
 
+          {((c.packagesCount || 0) > 0 || (c.packagesCashSent || 0) > 0 || (c.packagesCashKept || 0) > 0) && (
+            <div className="border-2 border-[#8c3a4b]/25 rounded-xl overflow-hidden">
+              <p className="text-[10px] font-black text-white uppercase tracking-widest bg-[#8c3a4b] px-3 py-2">Paquetes web (dinero aparte)</p>
+              <Row label="Paquetes entregados" value={String(c.packagesCount || 0)} />
+              {Object.entries(c.packagesByMethod || {}).map(([m, v]) => <Row key={m} label={paymentMethodLabel(m as never)} value={formatCurrency(v as number)} />)}
+              {(c.packagesCashSent || 0) > 0 && <Row label="Sobre enviado a la administradora" value={formatCurrency(c.packagesCashSent!)} />}
+              {(c.packagesCashKept || 0) > 0 && <Row label="Sobre de paquetes sin enviar" value={formatCurrency(c.packagesCashKept!)} />}
+            </div>
+          )}
+
           {sales && (
             <div>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Detalle de ventas</p>

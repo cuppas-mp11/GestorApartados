@@ -238,3 +238,12 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Regla de la administradora: caja chica = fondo fijo Q1,000 (`PETTY_CASH_FUND` en utils); el efectivo de ventas se guarda aparte. Las compras salen del efectivo de ventas; si no alcanza, lo presta la caja chica y las ventas lo reponen.
 - El total no cambió (keptInBox anterior + efectivo + abonos − compras = expectedCash); `splitCash` lo reparte. La vendedora cuenta los dos fondos; solo puede enviar efectivo de ventas.
 - DailyClosing: campos nuevos fundAmount/fundExpected/salesExpected/fundCounted/salesCounted/fundKept/salesKept. Cierres viejos se muestran como antes. Sin reglas Firebase nuevas.
+
+## v58 — Cierre del día simplificado (28/12/2026)
+- Tres preguntas: ¿está la caja chica? (Sí/No), efectivo de ventas acumulado sin enviar, ¿entregas hoy? El detalle queda en "Ver cómo se calcula". Los conteos nunca se rellenan al actualizar. El primer cierre parte del fondo de Q1,000.
+
+## v59 — Paquetes web en tienda (28/12/2026)
+- Venta web: casilla "Se recoge en la tienda" (Ya pagó / Paga al recoger). Crea un doc en `packages` (regla en GUIA_FIREBASE Paso 22).
+- Flujo: por enviar (admin) → enviado → recibido (vendedora) → entregado (cobro con EF/TC/DEP/Saldo/combinado; el saldo es el de clientas de tienda). Página "Paquetes", mosaico en Inicio y aviso en Inventario.
+- No toca inventario, colores, ventas de tienda ni comisión. Cierre: bloque aparte "Paquetes web"; el efectivo va en sobre aparte (packagesCashKept/Sent).
+- Finanzas: las ventas web "paga al recoger" cuentan al cobrarse (`getPaidWebSales`).

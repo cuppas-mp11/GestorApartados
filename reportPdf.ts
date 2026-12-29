@@ -191,6 +191,28 @@ export const buildDayReportPdf = async (
         14,
         noteY
       );
+
+      if ((closing.packagesCount || 0) > 0 || (closing.packagesCashSent || 0) > 0 || (closing.packagesCashKept || 0) > 0) {
+        let py = noteY + 6;
+        if (py + 45 > doc.internal.pageSize.getHeight()) { doc.addPage(); py = 20; }
+        const r = (v: string) => ({ content: v, styles: { halign: 'right' as const } });
+        const labels: Record<string, string> = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Depósito o transferencia', other: 'Otro', balance: 'Saldo a favor' };
+        autoTable(doc, {
+          startY: py,
+          head: [['Paquetes web (dinero aparte)', { content: '', styles: { halign: 'right' } }]],
+          body: [
+            ['Paquetes entregados', r(String(closing.packagesCount || 0))],
+            ...Object.entries(closing.packagesByMethod || {}).map(([m, v]) => [labels[m] || m, r(formatCurrency(v as number))]),
+            ...((closing.packagesCashSent || 0) > 0 ? [['Sobre enviado a la administradora', r(formatCurrency(closing.packagesCashSent!))]] : []),
+            ...((closing.packagesCashKept || 0) > 0 ? [['Sobre de paquetes sin enviar', r(formatCurrency(closing.packagesCashKept!))]] : []),
+          ],
+          theme: 'grid',
+          styles: { fontSize: 8, cellPadding: 2 },
+          headStyles: { fillColor: [140, 58, 75], textColor: 255 },
+          tableWidth: 110,
+          margin: { left: 14 },
+        });
+      }
     }
 
   return doc;

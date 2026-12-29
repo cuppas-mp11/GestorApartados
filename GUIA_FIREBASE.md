@@ -896,3 +896,28 @@ Las ventas en línea son **solo para la administradora**: la vendedora no puede 
 3. Toca **Publicar**.
 
 Qué significa: ventas web, catálogo web, saldos a favor web y costos web quedan bloqueados para cualquier cuenta que no sea administradora, aunque intente leerlos por otro medio.
+
+---
+
+## Paso 22: Paquetes web en tienda (⚠️ requiere agregar una regla)
+
+Publícala en el sitio de **pruebas** y en el **real** antes de usar Paquetes.
+
+1. Firebase → **Firestore Database** → pestaña **Reglas**.
+2. Junto a las demás (por ejemplo debajo de `match /webSettings/{id} { ... }`), pega este bloque:
+
+```
+    match /packages/{id} {
+      allow read: if request.auth != null;
+      allow create, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+      allow update: if request.auth != null && (
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin' ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['status', 'receivedAt', 'receivedByEmail', 'deliveredAt', 'deliveredByEmail', 'payments']));
+    }
+```
+
+3. Toca **Publicar**.
+
+La vendedora puede ver los paquetes, marcarlos como recibidos y entregados y anotar el pago, pero no cambiar el monto a cobrar.

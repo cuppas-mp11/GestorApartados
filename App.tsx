@@ -33,6 +33,8 @@ import {
   CashPurchase,
   ReservationRenewal,
   ReservationRenewalLine,
+  SalePayment,
+  WebPackage,
   GarmentPriceEntry,
   Expense,
   ExpenseCategoryItem,
@@ -62,6 +64,7 @@ import { RenewalNotice } from './components/RenewalNotice';
 import { RenewedItemsPanel } from './components/RenewedItemsPanel';
 import { ReservationAlerts } from './components/ReservationAlerts';
 import { PurchasesPanel } from './components/PurchasesPanel';
+import { PackagesPanel } from './components/PackagesPanel';
 import { ClosingsPanel } from './components/ClosingsPanel';
 import { ExpensesPanel } from './components/ExpensesPanel';
 import { FinanceSettingsCard } from './components/FinanceSettingsCard';
@@ -102,6 +105,8 @@ import {
   getPettyCashSnapshot,
   splitCash,
   PETTY_CASH_FUND,
+  getPackageSummary,
+  getPaidWebSales,
   aggregateStockNeeds,
   getCandidateLotsForCode,
   formatCurrency,
@@ -118,6 +123,7 @@ const SALES_COLLECTION = 'sales';
 const CREDIT_LEDGER_COLLECTION = 'creditLedger';
 const RETURNS_COLLECTION = 'returns';
 const WEB_SALES_COLLECTION = 'webSales';
+const PACKAGES_COLLECTION = 'packages';
 const WEB_ITEMS_COLLECTION = 'webItems';
 const WEB_CREDITS_COLLECTION = 'webCredits';
 const WEB_SETTINGS_DOC = 'main';
@@ -158,6 +164,7 @@ const App: React.FC = () => {
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
   // Ventas en línea: solo la administradora las lee (ver GUIA_FIREBASE.md, Paso 21).
   const [webSales, setWebSales] = useState<WebSale[]>([]);
+  const [packages, setPackages] = useState<WebPackage[]>([]);
   const [webItems, setWebItems] = useState<WebItem[]>([]);
   const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
   const [webCredits, setWebCredits] = useState<WebCredit[]>([]);
@@ -243,6 +250,12 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!user) return;
     setDataLoading(true);
+
+    const unsubPackages = onSnapshot(
+      collection(db, PACKAGES_COLLECTION),
+      (snapshot) => setPackages(snapshot.docs.map((d) => d.data() as WebPackage)),
+      (error) => console.error('Error leyendo paquetes:', error)
+    );
 
     const unsubReservations = onSnapshot(
       collection(db, RESERVATIONS_COLLECTION),
@@ -339,6 +352,7 @@ const App: React.FC = () => {
 
     return () => {
       unsubReservations();
+      unsubPackages();
       unsubPurchases();
       unsubInventory();
       unsubCustomers();
@@ -1182,6 +1196,7 @@ const App: React.FC = () => {
     fundCounted: number;
     salesCounted: number;
     sentToAdmin: number;
+    sendPackages: boolean;
     note: string;
   }): Promise<DailyClosing> => {
     const date = getLocalDateStr();
@@ -1193,6 +1208,7 @@ const App: React.FC = () => {
     const expectedCash = input.openingCash + cashSales + reservationCash - purchasesTotal;
     const countedCash = input.fundCounted + input.salesCounted;
     const expected = splitCash(expectedCash);
+    const pk = getPackageSummary(packages, previous, date);
     const counted = splitCash(countedCash);
     const closing: DailyClosing = {
       id: date,
@@ -1222,6 +1238,10 @@ const App: React.FC = () => {
       salesCounted: input.salesCounted,
       fundKept: counted.fund,
       salesKept: counted.sales - input.sentToAdmin,
+      packagesCount: pk.count,
+      packagesByMethod: pk.byMethod,
+      packagesCashSent: input.sendPackages ? pk.cashDue : 0,
+      packagesCashKept: input.sendPackages ? 0 : pk.cashDue,
       ...(input.note ? { note: input.note } : {}),
     };
     await setDoc(doc(db, DAILY_CLOSINGS_COLLECTION, date), closing);
@@ -1539,6 +1559,16 @@ const App: React.FC = () => {
         tx.update(refs[i], { balance: c.balance - balancePays[i].amount, movements: [...(c.movements || []), mv] });
       });
       tx.set(doc(db, WEB_SALES_COLLECTION, id), sale);
+      if (sale.storePickup) {
+        const pkg: WebPackage = {
+          id, webCorrelative: correlative, customerName: sale.customerName || 'Sin nombre',
+          ...(sale.phone ? { phone: sale.phone } : {}), ...(sale.note ? { note: sale.note } : {}),
+          pieces: sale.items.reduce((a, i) => a + i.quantity, 0),
+          payOnPickup: !!sale.payOnPickup, amountDue: sale.payOnPickup ? getWebSaleTotal(sale) : 0,
+          status: 'PENDING_SEND', createdAt: new Date().toISOString(), createdByEmail: email,
+        };
+        tx.set(doc(db, PACKAGES_COLLECTION, id), pkg);
+      }
     });
   };
   const cancelWebSale = async (id: string) => {
@@ -1550,6 +1580,18 @@ const App: React.FC = () => {
     await runTransaction(db, async (tx) => {
       const refs = balancePays.map((p) => doc(db, WEB_CREDITS_COLLECTION, p.customerId!));
       const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+      // Paquete ligado: se anula y, si se pagó al recoger con saldo de tienda, el saldo vuelve.
+      const pkgRef = sale.storePickup ? doc(db, PACKAGES_COLLECTION, id) : null;
+      const pkg = pkgRef ? ((await tx.get(pkgRef)).data() as WebPackage | undefined) : undefined;
+      const storePay = pkg?.status === 'DELIVERED' ? (pkg.payments || []).find((p) => p.method === 'balance' && p.customerId) : undefined;
+      const storeRef = storePay ? doc(db, CUSTOMERS_COLLECTION, storePay.customerId!) : null;
+      const storeCustomer = storeRef ? ((await tx.get(storeRef)).data() as Customer | undefined) : undefined;
+      if (pkgRef && pkg) tx.update(pkgRef, { status: 'CANCELLED' });
+      if (storeRef && storeCustomer && storePay) {
+        tx.update(storeRef, { creditBalance: (storeCustomer.creditBalance || 0) + storePay.amount });
+        const ledgerRef = doc(db, CREDIT_LEDGER_COLLECTION, generateId());
+        tx.set(ledgerRef, { id: ledgerRef.id, customerId: storePay.customerId, customerName: storeCustomer.name, type: 'REFUND_CANCELLED_SALE', amount: storePay.amount, date: new Date().toISOString(), note: `Se anuló la venta web #${sale.correlative}`, createdByEmail: email });
+      }
       snaps.forEach((snap, i) => {
         const c = snap.data() as WebCredit | undefined;
         if (!c) return;
@@ -1559,6 +1601,33 @@ const App: React.FC = () => {
       tx.update(doc(db, WEB_SALES_COLLECTION, id), { status: 'CANCELLED', cancelledAt: new Date().toISOString(), cancelledByEmail: email });
     });
   };
+  // ---- Paquetes web recogidos en tienda ----
+  const sendPackage = async (id: string) => {
+    if (role !== 'admin') return;
+    await updateDoc(doc(db, PACKAGES_COLLECTION, id), { status: 'SENT', sentAt: new Date().toISOString() });
+  };
+  const receivePackage = async (id: string) => {
+    await updateDoc(doc(db, PACKAGES_COLLECTION, id), { status: 'RECEIVED', receivedAt: new Date().toISOString(), receivedByEmail: user?.email || 'desconocido' });
+  };
+  const deliverPackage = async (id: string, payments: SalePayment[]) => {
+    const email = user?.email || 'desconocido';
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, PACKAGES_COLLECTION, id);
+      const pkg = (await tx.get(ref)).data() as WebPackage | undefined;
+      if (!pkg || pkg.status !== 'RECEIVED') throw new Error('Ese paquete ya no está por entregar');
+      const bal = payments.find((p) => p.method === 'balance' && p.customerId);
+      const custRef = bal ? doc(db, CUSTOMERS_COLLECTION, bal.customerId!) : null;
+      const cust = custRef ? ((await tx.get(custRef)).data() as Customer | undefined) : undefined;
+      if (bal && (!cust || (cust.creditBalance || 0) + 0.0001 < bal.amount)) throw new Error('Saldo insuficiente');
+      tx.update(ref, { status: 'DELIVERED', deliveredAt: new Date().toISOString(), deliveredByEmail: email, payments });
+      if (bal && custRef && cust) {
+        tx.update(custRef, { creditBalance: (cust.creditBalance || 0) - bal.amount });
+        const ledgerRef = doc(db, CREDIT_LEDGER_COLLECTION, generateId());
+        tx.set(ledgerRef, { id: ledgerRef.id, customerId: bal.customerId, customerName: cust.name, type: 'USED_IN_SALE', amount: -bal.amount, date: new Date().toISOString(), note: `Paquete web #${pkg.webCorrelative}`, createdByEmail: email });
+      }
+    });
+  };
+
   // Saldos a favor web: crear una clienta con saldo, o sumar/restar a una existente.
   const adjustWebCredit = async (input: { id?: string; name: string; phone?: string; amount: number; note: string }) => {
     if (role !== 'admin') return;
@@ -2004,7 +2073,7 @@ const App: React.FC = () => {
   const pageTitles: Record<Page, string> = {
     inicio: 'Inicio',
     apartados: 'Apartados',
-    compras: 'Compras',
+    paquetes: 'Paquetes', compras: 'Compras',
     ventas: 'Ventas',
     inventario: 'Inventario',
     clientes: 'Clientes',
@@ -2020,7 +2089,7 @@ const App: React.FC = () => {
       {renewalNotice && (
         <RenewalNotice res={renewalNotice.res} renewal={renewalNotice.renewal} onLabelsDone={() => markLabelsDone(renewalNotice.res.id)} onClose={() => setRenewalNotice(null)} />
       )}
-      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { devoluciones: pendingReturnsCount } : {}), ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
+      <Sidebar page={page} setPage={setPage} role={role} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={() => signOut(auth)} userEmail={user.email || ''} badges={{ paquetes: packages.filter((p) => p.status === (role === 'admin' ? 'PENDING_SEND' : 'SENT')).length, apartados: overdueCount, inventario: pendingLabelsCount, ...(role === 'admin' ? { devoluciones: pendingReturnsCount } : {}), ...(role === 'admin' ? { ventas: closings.filter((c) => !c.seenAt).length } : {}) }} />
 
       <div className="flex-1 min-w-0">
         <EnvBanner />
@@ -2088,7 +2157,19 @@ const App: React.FC = () => {
                     <p className="text-[11px] text-white/80 font-bold leading-tight">Solo administradora</p>
                   </button>
                 )}
-                <DailyClosingButton variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
+                <button
+                  onClick={() => setPage('paquetes')}
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#8c3a4b]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
+                >
+                  <div className="bg-[#8c3a4b]/10 w-10 h-10 rounded-xl flex items-center justify-center text-lg">📦</div>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Paquetes</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">
+                    {packages.filter((p) => p.status === 'SENT').length > 0
+                      ? `${packages.filter((p) => p.status === 'SENT').length} por recibir`
+                      : `${packages.filter((p) => p.status === 'RECEIVED').length} por entregar`}
+                  </p>
+                </button>
+                <DailyClosingButton packages={packages} variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
 
                 <button
                   onClick={() => setPage('ventas')}
@@ -2228,7 +2309,7 @@ const App: React.FC = () => {
                   <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest">Resumen</h2>
                   <SalesExportMenu sales={sales} aliases={aliases} />
                 </div>
-                <ClosingsPanel closings={closings} sales={sales} webSales={webSales} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
+                <ClosingsPanel closings={closings} sales={sales} webSales={getPaidWebSales(webSales, packages)} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
                 <SalesStats sales={sales} />
                 <TodaySalesHistory sales={sales} role={role} onCancelSale={cancelSale} onEditSale={setEditingSale} />
               </div>
@@ -2254,7 +2335,7 @@ const App: React.FC = () => {
                 {saleMode === 'quick' ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <QuickSaleForm role={role || 'employee'} onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
-                    <DailyClosingButton sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
+                    <DailyClosingButton packages={packages} sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
                   </div>
                 ) : (
                   <SalesHistory sales={sales} onCancel={(id: string) => cancelSale(id)} onEditSale={setEditingSale} role={role} aliases={aliases} />
@@ -2319,6 +2400,7 @@ const App: React.FC = () => {
                   <StockEntryForm inventory={inventory} onSubmit={addStockEntry} onAddInventoryItems={(items) => handleInventoryUpdate([...inventory, ...items])} lotColorSettings={lotColorSettings} />
                 )}
                 <ColorCalendar settings={lotColorSettings} />
+                <PackagesPanel incomingOnly packages={packages} role={role} customers={customers} aliases={aliases} onSend={sendPackage} onReceive={receivePackage} onDeliver={deliverPackage} />
                 <LotsPanel
                   inventory={inventory}
                   lots={lots}
@@ -2347,6 +2429,7 @@ const App: React.FC = () => {
             ) : (
               <WebSalesPage
                 webSales={webSales}
+                packages={packages}
                 webItems={webItems}
                 webSettings={webSettings}
                 webCredits={webCredits}
@@ -2362,6 +2445,10 @@ const App: React.FC = () => {
                 onSaveSettings={saveWebSettings}
               />
             )
+          )}
+
+          {page === 'paquetes' && (
+            <PackagesPanel packages={packages} role={role} customers={customers} aliases={aliases} onSend={sendPackage} onReceive={receivePackage} onDeliver={deliverPackage} />
           )}
 
           {page === 'compras' && (
@@ -2425,7 +2512,7 @@ const App: React.FC = () => {
                     purchases={purchases}
                     writeOffs={creditLedger}
                     returns={returns}
-                    webSales={webSales}
+                    webSales={getPaidWebSales(webSales, packages)}
                     webSettings={webSettings}
                     categories={expenseCategories}
                     garmentPrices={garmentPrices}

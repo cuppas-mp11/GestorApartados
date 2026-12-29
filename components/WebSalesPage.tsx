@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { WebCredit, WebItem, WebSale, WebSaleItem, WebSettings, SalePayment, PaymentMethod, UnitCostItem, InventoryItem } from '../types';
+import { WebCredit, WebPackage, WebItem, WebSale, WebSaleItem, WebSettings, SalePayment, PaymentMethod, UnitCostItem, InventoryItem } from '../types';
 import { formatCurrency, formatDate, generateId, getDisplayName, getLocalDateStr, getWebSaleItemsTotal, getWebSaleTotal, getWebSalesInRange, paymentMethodLabel, normalizeText, buildCodePrefix, buildAltCodePrefix } from '../utils';
 import { confirmDialog } from './ConfirmDialog';
 import { GarmentPicker } from './GarmentPicker';
@@ -7,6 +7,7 @@ import { QtyStepper } from './QtyStepper';
 
 interface Props {
   webSales: WebSale[];
+  packages: WebPackage[];
   webItems: WebItem[];
   webSettings: WebSettings;
   aliases: Record<string, string>;
@@ -51,7 +52,7 @@ export const WebSalesPage: React.FC<Props> = (p) => {
 };
 
 // ---------------------------------------------------------------- VENTAS
-const SalesTab: React.FC<Props> = ({ webSales, webItems, webCredits, aliases, onAddSale, onCancelSale, startWithForm, onFormConsumed }) => {
+const SalesTab: React.FC<Props> = ({ packages, webSales, webItems, webCredits, aliases, onAddSale, onCancelSale, startWithForm, onFormConsumed }) => {
   const [open, setOpen] = useState(!!startWithForm);
   React.useEffect(() => { if (startWithForm) onFormConsumed?.(); }, []); // eslint-disable-line
   const [start, setStart] = useState(() => { const d = new Date(); return getLocalDateStr(new Date(d.getFullYear(), d.getMonth(), 1)); });
@@ -86,6 +87,12 @@ const SalesTab: React.FC<Props> = ({ webSales, webItems, webCredits, aliases, on
                   </ul>
                   <p className="text-[10px] font-bold text-slate-400 mt-1.5">
                     {s.payments.map((x) => `${paymentMethodLabel(x.method)} ${formatCurrency(x.amount)}`).join(' + ')}
+                    {s.storePickup && (() => {
+                      const pk = packages.find((x) => x.id === s.id);
+                      const state = { PENDING_SEND: 'por enviar', SENT: 'enviado', RECEIVED: 'en tienda', DELIVERED: 'entregado', CANCELLED: 'anulado' }[pk?.status || 'PENDING_SEND'];
+                      const paid = (pk?.payments || []).map((x) => `${paymentMethodLabel(x.method)} ${formatCurrency(x.amount)}`).join(' + ');
+                      return `${s.payOnPickup ? (paid ? paid : 'Paga al recoger') : ''} · 📦 ${state}`;
+                    })()}
                     {s.shippingMode === 'included' && ` · envío ${formatCurrency(s.shippingCharged)} (costo ${formatCurrency(s.shippingCost)})`}
                     {s.trackingNumber && ` · guía ${s.trackingNumber}`}
                   </p>
@@ -130,6 +137,8 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [pickup, setPickup] = useState(false);
+  const [payLater, setPayLater] = useState(false);
 
   // El catálogo web se adapta a la forma que espera el selector de prendas.
   const options = useMemo(() => webItems.map((w) => ({ inv: { id: w.id, code: w.code, name: w.name, basePrice: w.price } as InventoryItem, stock: 0 })), [webItems]);
@@ -150,8 +159,12 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
     const valid = rows.filter((r) => r.itemId);
     if (valid.length === 0) { setError('Agrega al menos una prenda.'); return; }
     if (due <= 0) { setError('El total de la venta debe ser mayor a 0.'); return; }
+    if (pickup && !name.trim()) { setError('Para recoger en tienda escribe el nombre de la clienta.'); return; }
+    const later = pickup && payLater;
     let payList: { method: PaymentMethod; amount: number; customerId?: string; customerName?: string }[];
-    if (combined) {
+    if (later) {
+      payList = [];
+    } else if (combined) {
       payList = METHODS.filter((m) => camounts[m] !== undefined && num(camounts[m]!) > 0).map((m) => {
         if (m !== 'balance') return { method: m, amount: num(camounts[m]!) };
         const c = webCredits.find((x) => x.id === combCredit);
@@ -186,6 +199,7 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
     try {
       await onAdd({
         date: when, items, payments,
+        ...(pickup ? { storePickup: true, payOnPickup: later } : {}),
         shippingMode: shipMode, shippingCharged: shipMode === 'included' ? num(shipCost) : 0, shippingCost: shipMode === 'included' ? num(shipCost) : 0,
         ...(name.trim() ? { customerName: name.trim() } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}),
         ...(address.trim() ? { address: address.trim() } : {}), ...(dept.trim() ? { department: dept.trim() } : {}),
@@ -247,12 +261,26 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
             )}
           </div>
 
+          <div className="border border-[#8c3a4b]/25 bg-[#8c3a4b]/5 rounded-xl p-3 space-y-2">
+            <label className="flex items-center gap-2 text-sm font-black text-slate-700 cursor-pointer">
+              <input type="checkbox" className="w-4 h-4 accent-[#8c3a4b]" checked={pickup} onChange={(e) => setPickup(e.target.checked)} />
+              📦 Se recoge en la tienda
+            </label>
+            {pickup && (
+              <div className="grid grid-cols-2 gap-2">
+                {([[false, 'Ya pagó'], [true, 'Paga al recoger']] as [boolean, string][]).map(([v, l]) => (
+                  <button key={l} type="button" onClick={() => setPayLater(v)} className={`py-2 rounded-lg text-xs font-black border ${payLater === v ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-200 bg-white text-slate-500'}`}>{l}</button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="bg-slate-900 p-4 rounded-2xl shadow-xl flex justify-between items-center">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total a cobrar{charged > 0 ? ' (prendas + envío)' : ''}</span>
             <span className="text-xl font-black text-white">{formatCurrency(due)}</span>
           </div>
 
-          <div>
+          <div className={pickup && payLater ? 'hidden' : ''}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mr-1">Método de pago →</span>
               {([['cash', 'EF'], ['card', 'TC'], ['transfer', 'DEP']] as [PaymentMethod, string][]).map(([m, short]) => {

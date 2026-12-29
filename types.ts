@@ -450,6 +450,11 @@ export interface DailyClosing {
   salesCounted?: number;
   fundKept?: number; // queda en caja chica (después de pasar dinero entre fondos)
   salesKept?: number; // efectivo de ventas que queda sin enviar
+  // Paquetes web entregados desde el cierre anterior. Su efectivo se guarda aparte (no entra a lo de arriba).
+  packagesCount?: number;
+  packagesByMethod?: Record<string, number>;
+  packagesCashSent?: number;
+  packagesCashKept?: number;
   // Lo marca la administradora al revisarlo
   seenByEmail?: string;
   seenAt?: string;
@@ -565,6 +570,8 @@ export interface WebSale {
   createdByEmail: string;
   cancelledAt?: string;
   cancelledByEmail?: string;
+  storePickup?: boolean; // la clienta recoge en la tienda (crea un paquete)
+  payOnPickup?: boolean; // paga al recoger: payments va vacío y el pago queda en el paquete
 }
 
 // Saldo a favor de ventas web (ej. una clienta depositó de más por error). Solo para la
@@ -595,4 +602,25 @@ export interface WebSettings {
   perOrderCosts: UnitCostItem[];
   updatedByEmail?: string;
   updatedAt?: string;
+}
+
+// Paquete de una venta web que la clienta recoge en la tienda. Lo ve la vendedora (sin costos ni detalle).
+export interface WebPackage {
+  id: string; // igual al id de la venta web
+  webCorrelative: number;
+  customerName: string;
+  phone?: string;
+  note?: string;
+  pieces: number;
+  payOnPickup: boolean; // true = se cobra al entregar
+  amountDue: number; // 0 si ya estaba pagado
+  status: 'PENDING_SEND' | 'SENT' | 'RECEIVED' | 'DELIVERED' | 'CANCELLED';
+  createdAt: string;
+  createdByEmail: string;
+  sentAt?: string;
+  receivedAt?: string;
+  receivedByEmail?: string;
+  deliveredAt?: string;
+  deliveredByEmail?: string;
+  payments?: SalePayment[];
 }

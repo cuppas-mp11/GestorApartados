@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CashPurchase, DailyClosing, Reservation, ReturnRecord, Sale } from '../types';
-import { formatCurrency, formatDate, formatTodayLabel, getDayClosingTotals, getCashStatus, getDisplayName, getLocalDateStr, getPreviousClosing, getCashSalesSince, getReservationCashSince, getPurchasesSince, splitCash, PETTY_CASH_FUND, PAYMENT_METHODS } from '../utils';
+import { CashPurchase, DailyClosing, WebPackage, Reservation, ReturnRecord, Sale } from '../types';
+import { formatCurrency, formatDate, formatTodayLabel, getDayClosingTotals, getCashStatus, getDisplayName, getLocalDateStr, getPreviousClosing, getCashSalesSince, getReservationCashSince, getPurchasesSince, splitCash, PETTY_CASH_FUND, getPackageSummary, paymentMethodLabel, PAYMENT_METHODS } from '../utils';
 import { ClosingView, EyeIcon } from './ClosingView';
 import { buildDayReportPdf, dayReportFileName, downloadPdf, sharePdf } from '../reportPdf';
 
@@ -9,21 +9,23 @@ interface DailyClosingButtonProps {
   closings: DailyClosing[];
   purchases: CashPurchase[];
   reservations: Reservation[];
+  packages?: WebPackage[];
   returns?: ReturnRecord[];
   aliases: Record<string, string>;
-  onSend: (input: { openingCash: number; fundCounted: number; salesCounted: number; sentToAdmin: number; note: string }) => Promise<DailyClosing>;
+  onSend: (input: { openingCash: number; fundCounted: number; salesCounted: number; sentToAdmin: number; sendPackages: boolean; note: string }) => Promise<DailyClosing>;
   // 'card' = tarjeta de Accesos rápidos (Inicio); 'button' = botón normal (sección Ventas)
   variant?: 'button' | 'card';
 }
 
 // Botón "Cerrar el día": la vendedora cuenta el efectivo de la caja, el sistema
 // lo compara con lo que él calcula y envía el cierre a la administradora.
-export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, closings, purchases, reservations, returns = [], aliases, onSend, variant = 'button' }) => {
+export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, closings, purchases, reservations, packages = [], returns = [], aliases, onSend, variant = 'button' }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [fundOk, setFundOk] = useState<boolean | null>(null);
   const [fundInput, setFundInput] = useState('');
   const [salesInput, setSalesInput] = useState('');
-  const [opening, setOpening] = useState('');
   const [sent, setSent] = useState('');
+  const [sendPackages, setSendPackages] = useState(false);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -42,14 +44,15 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
   const purchasesTotal = getPurchasesSince(purchases, previous, today);
   const isFriday = new Date().getDay() === 5;
 
-  const openingNum = previous ? previous.keptInBox : parseFloat(opening);
-  const openingValid = previous ? true : opening.trim() !== '' && !isNaN(openingNum) && openingNum >= 0;
-  const expectedCash = (openingValid ? openingNum : 0) + cashSales + reservationCash - purchasesTotal;
+  // Primer cierre: se parte del fondo de caja chica.
+  const openingNum = previous ? previous.keptInBox : PETTY_CASH_FUND;
+  const expectedCash = openingNum + cashSales + reservationCash - purchasesTotal;
 
   const expected = splitCash(expectedCash);
+  const pk = getPackageSummary(packages, previous, today);
 
   const parse = (v: string) => (v.trim() === '' ? NaN : parseFloat(v));
-  const fundNum = parse(fundInput);
+  const fundNum = fundOk === true ? Math.max(0, expected.fund) : fundOk === false ? parse(fundInput) : NaN;
   const salesNum = parse(salesInput);
   const hasCounted = fundNum >= 0 && salesNum >= 0;
   const countedNum = hasCounted ? fundNum + salesNum : 0;
@@ -66,21 +69,19 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
     setSaved(null);
     setError('');
     setPdfMsg('');
-    setFundInput(existing?.fundCounted !== undefined ? String(existing.fundCounted) : '');
-    setSalesInput(existing?.salesCounted !== undefined ? String(existing.salesCounted) : '');
-    setOpening(existing && !previous ? String(existing.openingCash) : '');
+    // Los conteos siempre salen vacíos: hay que volver a contar (puede haber ventas o compras nuevas).
+    setFundOk(null);
+    setSendPackages((existing?.packagesCashSent || 0) > 0);
+    setFundInput('');
+    setSalesInput('');
     setSent(existing && existing.sentToAdmin > 0 ? String(existing.sentToAdmin) : '');
     setNote(existing?.note || '');
     setIsOpen(true);
   };
 
   const send = async () => {
-    if (!openingValid) {
-      setError('Escribe con cuánto efectivo abriste la caja hoy (si no había nada, pon 0).');
-      return;
-    }
     if (!hasCounted) {
-      setError('Escribe lo que hay en la caja chica y en el efectivo de ventas (si no hay nada, pon 0).');
+      setError('Responde lo de la caja chica y escribe cuánto efectivo de ventas hay (si no hay nada, pon 0).');
       return;
     }
     if (!sentValid) {
@@ -90,7 +91,7 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
     setSending(true);
     setError('');
     try {
-      const result = await onSend({ openingCash: openingNum, fundCounted: fundNum, salesCounted: salesNum, sentToAdmin: sentNum, note: note.trim() });
+      const result = await onSend({ openingCash: openingNum, fundCounted: fundNum, salesCounted: salesNum, sentToAdmin: sentNum, sendPackages, note: note.trim() });
       setSaved(result);
     } catch (err) {
       console.error(err);
@@ -238,69 +239,30 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
                     )}
                   </div>
 
-                  <div className="border-2 border-[#2bb297]/30 rounded-xl p-4 space-y-3">
-                    <p className="text-[10px] font-black text-[#1a8a72] uppercase tracking-widest">Efectivo</p>
-
-                    {previous ? (
-                      <div className="flex justify-between text-sm">
-                        <span className="font-bold text-slate-500">Quedó en el último cierre <span className="text-[10px] text-slate-400">({formatDate(previous.date)}, ambos fondos)</span></span>
-                        <span className="font-black text-slate-700">{formatCurrency(previous.keptInBox)}</span>
+                  <div className="border-2 border-[#2bb297]/30 rounded-xl p-4 space-y-4">
+                    <div>
+                      <p className="text-sm font-black text-slate-700">1. ¿Hay {formatCurrency(Math.max(0, expected.fund))} en la caja chica?</p>
+                      {expected.missing > 0 && <p className="text-[11px] font-bold text-[#8a6a3f]">Se usaron {formatCurrency(expected.missing)}; se reponen con las próximas ventas.</p>}
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        {([[true, 'Sí'], [false, 'No']] as [boolean, string][]).map(([v, l]) => (
+                          <button key={l} type="button" onClick={() => setFundOk(v)} className={`py-2 rounded-xl border-2 text-sm font-black ${fundOk === v ? 'bg-[#2bb297] border-[#2bb297] text-white' : 'border-slate-200 text-slate-600'}`}>{l}</button>
+                        ))}
                       </div>
-                    ) : (
-                      <div>
-                        <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
-                          Efectivo con el que abriste hoy, ambos fondos (Q) <span className="normal-case text-slate-400">— primer cierre</span>
-                        </label>
-                        <input
-                          type="number" step="any" min="0" inputMode="decimal"
-                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-black text-center"
-                          value={opening}
-                          onChange={(e) => setOpening(e.target.value)}
-                          placeholder="0.00"
-                        />
-                      </div>
-                    )}
-                    <div className="flex justify-between text-sm">
-                      <span className="font-bold text-slate-500">+ Cobrado en efectivo{previous ? ' desde el último cierre' : ' hoy'}</span>
-                      <span className="font-black text-slate-700">{formatCurrency(cashSales)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="font-bold text-slate-500">+ Abonos de apartados (efectivo)</span>
-                      <span className="font-black text-slate-700">{formatCurrency(reservationCash)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="font-bold text-slate-500">− Compras</span>
-                      <span className="font-black text-[#8c3a4b]">{purchasesTotal > 0 ? `-${formatCurrency(purchasesTotal)}` : formatCurrency(0)}</span>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-3">
-                      <div className="flex justify-between text-sm">
-                        <span className="font-black text-slate-700 uppercase">Caja chica: debe haber</span>
-                        <span className="font-black text-[#1a8a72]">{formatCurrency(expected.fund)}</span>
-                      </div>
-                      {expected.missing > 0 && (
-                        <p className="text-[10px] font-black text-[#8a6a3f]">Faltan {formatCurrency(expected.missing)} por reponer con las próximas ventas.</p>
-                      )}
-                      <div className="flex gap-2 mt-1.5">
+                      {fundOk === false && (
                         <input
                           type="number" step="any" min="0" inputMode="decimal" aria-label="Contado en caja chica"
-                          className="flex-1 min-w-0 px-3 py-2 border-2 border-[#2bb297]/40 rounded-xl text-base font-black text-center"
-                          value={fundInput} onChange={(e) => setFundInput(e.target.value)} placeholder="Lo que hay"
+                          className="mt-2 w-full px-3 py-2 border-2 border-[#2bb297]/40 rounded-xl text-base font-black text-center"
+                          value={fundInput} onChange={(e) => setFundInput(e.target.value)} placeholder="¿Cuánto hay?"
                         />
-                        <button type="button" onClick={() => setFundInput(String(Math.max(0, expected.fund)))} className="px-3 rounded-xl border-2 border-[#2bb297]/40 text-[11px] font-black text-[#1a8a72] whitespace-nowrap">
-                          ✓ Está completo
-                        </button>
-                      </div>
+                      )}
                     </div>
 
                     <div>
-                      <div className="flex justify-between text-sm">
-                        <span className="font-black text-slate-700 uppercase">Efectivo de ventas: debe haber</span>
-                        <span className="font-black text-[#1a8a72]">{formatCurrency(expected.sales)}</span>
-                      </div>
+                      <p className="text-sm font-black text-slate-700">2. Efectivo de ventas acumulado sin enviar</p>
+                      <p className="text-[11px] font-bold text-slate-400">Debe haber <span className="text-[#1a8a72] font-black">{formatCurrency(expected.sales)}</span>{existing && existing.sentToAdmin > 0 ? '. Cuenta también lo que ya apartaste hoy para entregar.' : ''}</p>
                       <input
                         type="number" step="any" min="0" inputMode="decimal" aria-label="Contado en efectivo de ventas"
-                        className="mt-1.5 w-full px-3 py-2 border-2 border-[#2bb297]/40 rounded-xl text-base font-black text-center"
+                        className="mt-2 w-full px-3 py-2 border-2 border-[#2bb297]/40 rounded-xl text-base font-black text-center"
                         value={salesInput} onChange={(e) => setSalesInput(e.target.value)} placeholder="Cuenta lo que hay"
                       />
                     </div>
@@ -318,46 +280,58 @@ export const DailyClosingButton: React.FC<DailyClosingButtonProps> = ({ sales, c
                       </p>
                     )}
 
-                    <div className="border-t border-slate-200 pt-3">
-                      <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">
-                        Efectivo de ventas que se envía a la administradora (Q) <span className="normal-case text-slate-400">— opcional</span>
-                      </label>
-                      {isFriday && (
-                        <p className="text-[10px] font-black text-[#8a6a3f] bg-[#c9a876]/10 border border-[#c9a876]/30 rounded-lg px-2 py-1 mb-1.5">
-                          Hoy es viernes: separa el efectivo que se envía a la administradora.
-                        </p>
-                      )}
-                      <input
-                        type="number" step="any" min="0" inputMode="decimal"
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-black text-center"
-                        value={sent}
-                        onChange={(e) => setSent(e.target.value)}
-                        placeholder="0.00 (dejar vacío si hoy no se envía nada)"
-                      />
-                      {hasCounted && actual.sales > 0 && (
-                        <button type="button" onClick={() => setSent(String(actual.sales))} className="mt-1.5 text-[10px] font-black text-[#2bb297] hover:text-[#1a8a72] uppercase">
-                          Enviar todo el efectivo de ventas ({formatCurrency(actual.sales)})
-                        </button>
-                      )}
-                      {!sentValid && hasCounted && (
-                        <p className="text-[10px] font-bold text-[#8c3a4b] mt-1">Solo se puede enviar efectivo de ventas: máximo {formatCurrency(actual.sales)}.</p>
-                      )}
+                    <div>
+                      <p className="text-sm font-black text-slate-700">3. ¿Entregas dinero hoy? <span className="text-[11px] font-bold text-slate-400">(si no, déjalo vacío)</span></p>
+                      {isFriday && <p className="text-[11px] font-black text-[#8a6a3f]">Hoy es viernes.</p>}
+                      <div className="flex gap-2 mt-2">
+                        <input
+                          type="number" step="any" min="0" inputMode="decimal" aria-label="Efectivo que se envía"
+                          className="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-xl text-sm font-black text-center"
+                          value={sent} onChange={(e) => setSent(e.target.value)} placeholder="Q 0.00"
+                        />
+                        {hasCounted && actual.sales > 0 && (
+                          <button type="button" onClick={() => setSent(String(actual.sales))} className="px-3 rounded-xl border-2 border-[#2bb297]/40 text-[11px] font-black text-[#1a8a72] whitespace-nowrap">
+                            Entregar todo ({formatCurrency(actual.sales)})
+                          </button>
+                        )}
+                      </div>
+                      {!sentValid && hasCounted && <p className="text-[10px] font-bold text-[#8c3a4b] mt-1">Máximo {formatCurrency(actual.sales)}: la caja chica no se envía.</p>}
                     </div>
 
-                    {hasCounted && sentValid && (
-                      <div className="bg-slate-50 rounded-lg px-3 py-2 text-sm space-y-1">
-                        <div className="flex justify-between">
-                          <span className="font-black text-slate-600 uppercase">Queda en caja chica</span>
-                          <span className="font-black text-slate-800">{formatCurrency(actual.fund)}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="font-bold text-slate-500">Efectivo de ventas sin enviar</span>
-                          <span className="font-black text-slate-700">{formatCurrency(actual.sales - sentNum)}</span>
-                        </div>
-                        {actual.missing > 0 && <p className="text-[10px] font-black text-[#8a6a3f]">Caja chica incompleta: faltan {formatCurrency(actual.missing)} de {formatCurrency(PETTY_CASH_FUND)}.</p>}
+                    <details className="text-sm">
+                      <summary className="cursor-pointer text-[11px] font-black text-slate-400 uppercase">Ver cómo se calcula</summary>
+                      <div className="mt-2 space-y-1">
+                        {([
+                          [previous ? `Quedó el ${formatDate(previous.date)}` : 'Fondo de caja chica', openingNum],
+                          ['+ Cobrado en efectivo', cashSales],
+                          ['+ Abonos de apartados', reservationCash],
+                          ['− Compras', -purchasesTotal],
+                          ['= Total que debe haber', expectedCash],
+                        ] as [string, number][]).map(([l, v]) => (
+                          <div key={l} className="flex justify-between gap-2"><span className="font-bold text-slate-500">{l}</span><span className="font-black text-slate-700">{formatCurrency(v)}</span></div>
+                        ))}
                       </div>
-                    )}
+                    </details>
                   </div>
+
+                  {(pk.count > 0 || pk.cashDue > 0) && (
+                    <div className="border-2 border-[#8c3a4b]/25 rounded-xl p-4 space-y-1.5">
+                      <p className="text-[10px] font-black text-[#8c3a4b] uppercase tracking-widest">Paquetes web · no suman a las ventas de tienda</p>
+                      <div className="flex justify-between text-sm"><span className="font-bold text-slate-600">Paquetes entregados</span><span className="font-black text-slate-800">{pk.count}</span></div>
+                      {Object.entries(pk.byMethod).map(([m, v]) => (
+                        <div key={m} className="flex justify-between text-sm"><span className="font-bold text-slate-500">{paymentMethodLabel(m as never)}</span><span className="font-black text-slate-700">{formatCurrency(v as number)}</span></div>
+                      ))}
+                      {pk.cashDue > 0 && (
+                        <>
+                          <p className="text-sm font-black text-slate-700 border-t border-slate-200 pt-2">Sobre de paquetes (aparte): debe haber {formatCurrency(pk.cashDue)}</p>
+                          <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600 cursor-pointer">
+                            <input type="checkbox" className="w-4 h-4 accent-[#8c3a4b]" checked={sendPackages} onChange={(e) => setSendPackages(e.target.checked)} />
+                            Entrego hoy este sobre a la administradora
+                          </label>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Nota (opcional)</label>

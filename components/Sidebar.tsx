@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { UserRole } from '../types';
 
-export type Page = 'inicio' | 'apartados' | 'compras' | 'ventas' | 'inventario' | 'clientes' | 'devoluciones' | 'web' | 'finanzas' | 'ajustes';
+export type Page = 'inicio' | 'apartados' | 'paquetes' | 'compras' | 'ventas' | 'inventario' | 'clientes' | 'devoluciones' | 'web' | 'finanzas' | 'ajustes';
 
 interface NavItem {
   id: Page;
@@ -47,6 +47,11 @@ const navItems: NavItem[] = [
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
       </svg>
     ),
+  },
+  {
+    id: 'paquetes',
+    label: 'Paquetes',
+    icon: <span className="w-5 h-5 flex items-center justify-center text-base">📦</span>,
   },
   {
     id: 'compras',
