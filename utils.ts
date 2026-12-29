@@ -704,6 +704,17 @@ export const getPettyCashSnapshot = (closings: DailyClosing[], sales: Sale[], re
   return { baseDate: last.date, base: last.keptInBox, cashSince, purchasesSince, balance: last.keptInBox + cashSince - purchasesSince };
 };
 
+// ---- Dos fondos: caja chica (fondo fijo) y efectivo de ventas ----
+export const PETTY_CASH_FUND = 1000;
+
+// Reparte un total de efectivo: primero se completa la caja chica; lo que sobra es efectivo de ventas.
+// Las compras salen del efectivo de ventas; si no alcanza, la caja chica "presta" y las ventas lo reponen.
+export const splitCash = (total: number, fund: number = PETTY_CASH_FUND) => {
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const inFund = round(Math.min(fund, total));
+  return { fund: inFund, sales: round(Math.max(0, total - fund)), missing: round(Math.max(0, fund - total)) };
+};
+
 // Estado del efectivo de un cierre, para mostrarlo con color.
 export const getCashStatus = (closing: Pick<DailyClosing, 'difference'>): { label: string; ok: boolean } => {
   const d = closing.difference;

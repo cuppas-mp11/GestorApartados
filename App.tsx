@@ -100,6 +100,8 @@ import {
   getLotStage,
   getStageInfo,
   getPettyCashSnapshot,
+  splitCash,
+  PETTY_CASH_FUND,
   aggregateStockNeeds,
   getCandidateLotsForCode,
   formatCurrency,
@@ -1177,7 +1179,8 @@ const App: React.FC = () => {
   // vuelve a enviar, se actualiza y la administradora lo vuelve a ver como nuevo.
   const sendDailyClosing = async (input: {
     openingCash: number;
-    countedCash: number;
+    fundCounted: number;
+    salesCounted: number;
     sentToAdmin: number;
     note: string;
   }): Promise<DailyClosing> => {
@@ -1188,6 +1191,9 @@ const App: React.FC = () => {
     const reservationCash = getReservationCashSince(reservations, previous, date);
     const purchasesTotal = getPurchasesSince(purchases, previous, date);
     const expectedCash = input.openingCash + cashSales + reservationCash - purchasesTotal;
+    const countedCash = input.fundCounted + input.salesCounted;
+    const expected = splitCash(expectedCash);
+    const counted = splitCash(countedCash);
     const closing: DailyClosing = {
       id: date,
       date,
@@ -1205,10 +1211,17 @@ const App: React.FC = () => {
       reservationCash,
       purchasesTotal,
       expectedCash,
-      countedCash: input.countedCash,
-      difference: input.countedCash - expectedCash,
+      countedCash,
+      difference: countedCash - expectedCash,
       sentToAdmin: input.sentToAdmin,
-      keptInBox: input.countedCash - input.sentToAdmin,
+      keptInBox: countedCash - input.sentToAdmin,
+      fundAmount: PETTY_CASH_FUND,
+      fundExpected: expected.fund,
+      salesExpected: expected.sales,
+      fundCounted: input.fundCounted,
+      salesCounted: input.salesCounted,
+      fundKept: counted.fund,
+      salesKept: counted.sales - input.sentToAdmin,
       ...(input.note ? { note: input.note } : {}),
     };
     await setDoc(doc(db, DAILY_CLOSINGS_COLLECTION, date), closing);

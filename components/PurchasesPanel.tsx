@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CashPurchase, UserRole } from '../types';
-import { formatCurrency, formatDate, getDisplayName, getLocalDateStr, getPettyCashSnapshot } from '../utils';
+import { formatCurrency, formatDate, getDisplayName, getLocalDateStr, getPettyCashSnapshot, splitCash } from '../utils';
 import { confirmDialog } from './ConfirmDialog';
 
 interface PurchasesPanelProps {
@@ -53,7 +53,7 @@ export const PurchasesPanel: React.FC<PurchasesPanelProps> = ({ purchases, snaps
   const canVoid = (p: CashPurchase) => p.status === 'ACTIVE' && (isAdmin || (p.createdByUid === currentUid && p.date === today));
 
   const voidIt = async (p: CashPurchase) => {
-    const ok = await confirmDialog(`¿Anular la compra "${p.description}" por ${formatCurrency(p.amount)}? El dinero vuelve a contar en la caja chica.`, {
+    const ok = await confirmDialog(`¿Anular la compra "${p.description}" por ${formatCurrency(p.amount)}? El dinero vuelve a contar en el efectivo.`, {
       title: 'Anular compra', confirmLabel: 'Sí, anular', danger: true,
     });
     if (ok) await onVoid(p);
@@ -71,9 +71,10 @@ export const PurchasesPanel: React.FC<PurchasesPanelProps> = ({ purchases, snaps
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Caja chica ahora (según el sistema)</p>
           {snapshot ? (
             <>
-              <p className="text-3xl font-black text-[#1a8a72]">{formatCurrency(snapshot.balance)}</p>
+              <p className="text-3xl font-black text-[#1a8a72]">{formatCurrency(splitCash(snapshot.balance).fund)}</p>
+              <p className="text-sm font-black text-slate-700 mt-1">Efectivo de ventas: {formatCurrency(splitCash(snapshot.balance).sales)}</p>
               <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                Quedó {formatCurrency(snapshot.base)} en el cierre del {formatDate(snapshot.baseDate)} + {formatCurrency(snapshot.cashSince)} cobrado en efectivo − {formatCurrency(snapshot.purchasesSince)} en compras.
+                Quedó {formatCurrency(snapshot.base)} (ambos fondos) en el cierre del {formatDate(snapshot.baseDate)} + {formatCurrency(snapshot.cashSince)} cobrado en efectivo − {formatCurrency(snapshot.purchasesSince)} en compras.
               </p>
             </>
           ) : (
@@ -119,7 +120,7 @@ export const PurchasesPanel: React.FC<PurchasesPanelProps> = ({ purchases, snaps
           <button onClick={save} disabled={saving} className="w-full py-3 bg-[#2bb297] hover:bg-[#1a8a72] disabled:bg-slate-300 text-white text-sm font-black rounded-xl uppercase tracking-wide transition">
             {saving ? 'Guardando...' : 'Guardar compra'}
           </button>
-          <p className="text-[9px] text-slate-400 font-bold leading-relaxed">Este dinero se resta de la caja chica en el cierre del día.</p>
+          <p className="text-[9px] text-slate-400 font-bold leading-relaxed">Se descuenta del efectivo de ventas. Si no alcanza, lo cubre la caja chica y se repone con las próximas ventas.</p>
         </div>
       </div>
 

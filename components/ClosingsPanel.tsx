@@ -56,7 +56,8 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
       <div className="grid grid-cols-2 gap-2 mb-3">
         <div className="bg-slate-50 rounded-xl px-3 py-2">
           <p className="text-[9px] font-black text-slate-400 uppercase">Caja chica (último cierre)</p>
-          <p className="text-lg font-black text-slate-800">{formatCurrency(latest.keptInBox)}</p>
+          <p className="text-lg font-black text-slate-800">{formatCurrency(latest.fundKept ?? latest.keptInBox)}</p>
+          {latest.salesKept !== undefined && <p className="text-[9px] text-[#8a6a3f] font-black">Ventas sin enviar: {formatCurrency(latest.salesKept)}</p>}
           <p className="text-[9px] text-slate-400 font-bold">al {formatDate(latest.date)}</p>
         </div>
         <div className="bg-slate-50 rounded-xl px-3 py-2">
@@ -108,7 +109,8 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
 
               <p className="text-[11px] font-bold text-slate-600 mt-1.5">
                 {c.sentToAdmin > 0 && <span className="text-[#8a6a3f]">Enviado a la administradora: {formatCurrency(c.sentToAdmin)} · </span>}
-                Queda en caja chica: {formatCurrency(c.keptInBox)}
+                Queda en caja chica: {formatCurrency(c.fundKept ?? c.keptInBox)}
+                {c.salesKept !== undefined && <> · Ventas sin enviar: {formatCurrency(c.salesKept)}</>}
                 <span className="text-slate-400"> (abrió con {formatCurrency(c.openingCash)} + {formatCurrency(c.cashSales)} cobrado{(c.reservationCash || 0) > 0 ? ` + ${formatCurrency(c.reservationCash || 0)} en abonos` : ''}{c.purchasesTotal > 0 ? ` − ${formatCurrency(c.purchasesTotal)} en compras` : ''})</span>
               </p>
               <p className="text-[10px] text-slate-400 font-bold mt-1">

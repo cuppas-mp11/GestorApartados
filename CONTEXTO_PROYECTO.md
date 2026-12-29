@@ -233,3 +233,8 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - StockEntryForm: la casilla de "entrega en jueves" ahora está disponible cualquier día: "Empezar a exhibir la próxima semana". Color, etiqueta y entryDate pasan al inicio del siguiente bloque; receivedDate guarda la fecha real. Las prendas sin color (oferta, liquidación, joyas) conservan la fecha real.
 - getLatestColorDelivery ignora entregas que aún no se exhiben (para apartados vencidos).
 - Inventario muestra "Se exhibe desde el …" en lotes programados. Sin reglas Firebase nuevas.
+
+## v57 — Dos fondos de efectivo (28/12/2026)
+- Regla de la administradora: caja chica = fondo fijo Q1,000 (`PETTY_CASH_FUND` en utils); el efectivo de ventas se guarda aparte. Las compras salen del efectivo de ventas; si no alcanza, lo presta la caja chica y las ventas lo reponen.
+- El total no cambió (keptInBox anterior + efectivo + abonos − compras = expectedCash); `splitCash` lo reparte. La vendedora cuenta los dos fondos; solo puede enviar efectivo de ventas.
+- DailyClosing: campos nuevos fundAmount/fundExpected/salesExpected/fundCounted/salesCounted/fundKept/salesKept. Cierres viejos se muestran como antes. Sin reglas Firebase nuevas.

@@ -441,6 +441,15 @@ export interface DailyClosing {
   sentToAdmin: number; // efectivo que se separó para enviar a la administradora (ej. cada viernes)
   keptInBox: number; // countedCash - sentToAdmin: lo que queda disponible en caja
   note?: string;
+  // Dos fondos por separado (desde v57; los cierres anteriores no traen estos campos).
+  // Los totales de arriba (expectedCash, countedCash, keptInBox) son la SUMA de ambos.
+  fundAmount?: number; // fondo fijo de la caja chica (Q1,000)
+  fundExpected?: number; // lo que debía haber en caja chica
+  salesExpected?: number; // lo que debía haber de efectivo de ventas
+  fundCounted?: number;
+  salesCounted?: number;
+  fundKept?: number; // queda en caja chica (después de pasar dinero entre fondos)
+  salesKept?: number; // efectivo de ventas que queda sin enviar
   // Lo marca la administradora al revisarlo
   seenByEmail?: string;
   seenAt?: string;

@@ -110,7 +110,28 @@ export const buildDayReportPdf = async (
       const right = { halign: 'right' as const };
       // Filas (contando desde 0) que llevan una línea negra gruesa debajo: separan
       // los grupos de datos (de dónde sale el efectivo / lo esperado / lo enviado / lo que queda).
-      const THICK_BELOW_ROWS = [3, 4, 6, 7];
+      const split = closing.fundAmount !== undefined;
+      const THICK_BELOW_ROWS = split ? [3, 5, 8, 10] : [3, 4, 6, 7];
+      const money = (n?: number) => ({ content: formatCurrency(n || 0), styles: right });
+      const green = [232, 247, 242] as [number, number, number];
+      const gray = [229, 229, 229] as [number, number, number];
+      const filled = (label: string, n: number | undefined, fillColor: [number, number, number]) => [
+        { content: label, styles: { ...bold, fillColor } },
+        { content: formatCurrency(n || 0), styles: { ...bold, ...right, fillColor } },
+      ];
+      const splitBody = [
+        ['Efectivo con el que abrió (ambos fondos)', money(closing.openingCash)],
+        ['+ Cobrado en efectivo', money(closing.cashSales)],
+        ['+ Abonos de apartados (efectivo)', money(closing.reservationCash)],
+        ['− Compras', { content: (closing.purchasesTotal || 0) > 0 ? `-${formatCurrency(closing.purchasesTotal)}` : formatCurrency(0), styles: right }],
+        ['Caja chica según el sistema', money(closing.fundExpected)],
+        ['Efectivo de ventas según el sistema', money(closing.salesExpected)],
+        filled('Caja chica contada', closing.fundCounted, green),
+        filled('Efectivo de ventas contado', closing.salesCounted, green),
+        ['Enviado a la administradora', money(closing.sentToAdmin)],
+        filled('Queda en caja chica', closing.fundKept, gray),
+        ['Efectivo de ventas sin enviar', money(closing.salesKept)],
+      ];
 
       let y = (doc as any).lastAutoTable.finalY + 10;
       if (y + 80 > doc.internal.pageSize.getHeight()) {
@@ -120,8 +141,8 @@ export const buildDayReportPdf = async (
 
       autoTable(doc, {
         startY: y,
-        head: [['Cierre de caja chica (efectivo)', { content: 'Monto', styles: { halign: 'right' } }]],
-        body: [
+        head: [[split ? 'Cierre de efectivo' : 'Cierre de caja chica (efectivo)', { content: 'Monto', styles: { halign: 'right' } }]],
+        body: split ? splitBody : [
           // Grupo 1: de dónde sale el efectivo
           ['Caja chica (con lo que abrió)', { content: formatCurrency(closing.openingCash), styles: right }],
           ['+ Cobrado en efectivo', { content: formatCurrency(closing.cashSales), styles: right }],

@@ -83,15 +83,29 @@ export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, s
           })()}
 
           <div className="border-2 border-[#2bb297]/30 rounded-xl overflow-hidden">
-            <p className="text-[10px] font-black text-white uppercase tracking-widest bg-[#2bb297] px-3 py-2">Cierre de caja chica (efectivo)</p>
-            <Row label="Caja chica (con lo que abrió)" value={formatCurrency(c.openingCash)} />
+            <p className="text-[10px] font-black text-white uppercase tracking-widest bg-[#2bb297] px-3 py-2">{c.fundAmount !== undefined ? 'Cierre de efectivo' : 'Cierre de caja chica (efectivo)'}</p>
+            <Row label={c.fundAmount !== undefined ? 'Efectivo con el que abrió (ambos fondos)' : 'Caja chica (con lo que abrió)'} value={formatCurrency(c.openingCash)} />
             <Row label="+ Cobrado en efectivo" value={formatCurrency(c.cashSales)} />
             <Row label="+ Abonos de apartados (efectivo)" value={formatCurrency(c.reservationCash || 0)} />
-            <Row label="− Compras pagadas de caja chica" value={purchases > 0 ? `-${formatCurrency(purchases)}` : formatCurrency(0)} thick />
-            <Row label="Disponible según el sistema" value={formatCurrency(c.expectedCash)} strong thick />
-            <Row label="Efectivo contado por la vendedora" value={formatCurrency(c.countedCash)} strong fill="bg-[#e8f7f2]" />
-            <Row label="Enviado a la administradora" value={formatCurrency(c.sentToAdmin || 0)} thick />
-            <Row label="Se queda en caja chica" value={formatCurrency(c.keptInBox)} strong fill="bg-slate-200" thick />
+            <Row label={c.fundAmount !== undefined ? '− Compras' : '− Compras pagadas de caja chica'} value={purchases > 0 ? `-${formatCurrency(purchases)}` : formatCurrency(0)} thick />
+            {c.fundAmount !== undefined ? (
+              <>
+                <Row label="Caja chica según el sistema" value={formatCurrency(c.fundExpected || 0)} />
+                <Row label="Efectivo de ventas según el sistema" value={formatCurrency(c.salesExpected || 0)} thick />
+                <Row label="Caja chica contada" value={formatCurrency(c.fundCounted || 0)} strong fill="bg-[#e8f7f2]" />
+                <Row label="Efectivo de ventas contado" value={formatCurrency(c.salesCounted || 0)} strong fill="bg-[#e8f7f2]" />
+                <Row label="Enviado a la administradora" value={formatCurrency(c.sentToAdmin || 0)} thick />
+                <Row label="Queda en caja chica" value={formatCurrency(c.fundKept || 0)} strong fill="bg-slate-200" />
+                <Row label="Efectivo de ventas sin enviar" value={formatCurrency(c.salesKept || 0)} thick />
+              </>
+            ) : (
+              <>
+                <Row label="Disponible según el sistema" value={formatCurrency(c.expectedCash)} strong thick />
+                <Row label="Efectivo contado por la vendedora" value={formatCurrency(c.countedCash)} strong fill="bg-[#e8f7f2]" />
+                <Row label="Enviado a la administradora" value={formatCurrency(c.sentToAdmin || 0)} thick />
+                <Row label="Se queda en caja chica" value={formatCurrency(c.keptInBox)} strong fill="bg-slate-200" thick />
+              </>
+            )}
             <p className={`text-center text-sm font-black py-2 ${cash.ok ? 'bg-[#e8f7f2] text-[#1a8a72]' : 'bg-[#fbeff1] text-[#8c3a4b]'}`}>{cash.label}</p>
           </div>
 
