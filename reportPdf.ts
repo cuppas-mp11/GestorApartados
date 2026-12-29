@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DailyClosing, Sale, SaleStatus, PaymentMethod } from './types';
-import { formatCurrency, formatDate, getSaleTotal, getSaleItemsCount, paymentMethodLabel, PAYMENT_METHODS, getDailySequenceMap, getDisplayName } from './utils';
+import { CashDelivery, DailyClosing, Sale, SaleStatus, PaymentMethod } from './types';
+import { formatCurrency, formatDate, getSaleTotal, getSaleItemsCount, paymentMethodLabel, PAYMENT_METHODS, getDailySequenceMap, getDisplayName, shortDay } from './utils';
 import { loadLogoDataUrl, PDF_LOGO_SIZE, PDF_TEXT_X_WITH_LOGO } from './pdfLogo';
 
 // PDF del reporte de ventas del día — vive aquí (y no dentro de un botón) para
@@ -123,14 +123,14 @@ export const buildDayReportPdf = async (
         ['Efectivo con el que abrió (ambos fondos)', money(closing.openingCash)],
         ['+ Cobrado en efectivo', money(closing.cashSales)],
         ['+ Abonos de apartados (efectivo)', money(closing.reservationCash)],
-        ['− Compras', { content: (closing.purchasesTotal || 0) > 0 ? `-${formatCurrency(closing.purchasesTotal)}` : formatCurrency(0), styles: right }],
+        ['− Compras y envíos', { content: formatCurrency(-((closing.purchasesTotal || 0) + (closing.deliveriesTotal || 0))), styles: right }],
         ['Caja chica según el sistema', money(closing.fundExpected)],
         ['Efectivo de ventas según el sistema', money(closing.salesExpected)],
         filled('Caja chica contada', closing.fundCounted, green),
         filled('Efectivo de ventas contado', closing.salesCounted, green),
         ['Enviado a la administradora', money(closing.sentToAdmin)],
         filled('Queda en caja chica', closing.fundKept, gray),
-        ['Efectivo de ventas sin enviar', money(closing.salesKept)],
+        ['Efectivo de ventas acumulado', money(closing.salesKept)],
       ];
 
       let y = (doc as any).lastAutoTable.finalY + 10;
@@ -240,4 +240,28 @@ export const sharePdf = async (doc: jsPDF, fileName: string, title: string): Pro
   }
   doc.save(fileName);
   return 'downloaded';
+};
+
+// PDF de un envío de efectivo ("Cerrar semana").
+export const buildDeliveryPdf = async (d: CashDelivery, aliases: Record<string, string>) => {
+  const doc = new jsPDF();
+  doc.setFontSize(14);
+  doc.text('Envío de efectivo', 14, 16);
+  doc.setFontSize(9);
+  doc.text(`Del ${shortDay(d.from)} al ${shortDay(d.to)} · ${getDisplayName(d.createdByEmail, aliases)} · ${new Date(d.createdAt).toLocaleString('es-GT')}${d.status === 'VOIDED' ? ' · ANULADO' : ''}`, 14, 23);
+  autoTable(doc, {
+    startY: 28,
+    head: [['Día', 'Efectivo', 'Compras', 'Enviado']],
+    body: d.days.map((x) => [shortDay(x.date), formatCurrency(x.cash), formatCurrency(x.purchases), formatCurrency(x.net)]),
+    foot: [
+      ['Ventas enviadas', '', '', formatCurrency(d.salesAmount)],
+      ...(d.packagesAmount > 0 ? [['Sobre de paquetes', '', '', formatCurrency(d.packagesAmount)]] : []),
+      ['TOTAL ENVIADO', '', '', formatCurrency(d.salesAmount + d.packagesAmount)],
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: [43, 178, 151], textColor: 255 },
+    footStyles: { fillColor: [232, 247, 242], textColor: [26, 138, 114], fontStyle: 'bold' },
+  });
+  if (d.note) doc.text(`Nota: ${d.note}`, 14, (doc as any).lastAutoTable.finalY + 8);
+  return doc;
 };

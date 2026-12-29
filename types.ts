@@ -455,6 +455,7 @@ export interface DailyClosing {
   packagesByMethod?: Record<string, number>;
   packagesCashSent?: number;
   packagesCashKept?: number;
+  deliveriesTotal?: number; // efectivo de ventas enviado ("Cerrar semana") desde el cierre anterior
   // Lo marca la administradora al revisarlo
   seenByEmail?: string;
   seenAt?: string;
@@ -623,4 +624,18 @@ export interface WebPackage {
   deliveredAt?: string;
   deliveredByEmail?: string;
   payments?: SalePayment[];
+}
+
+// Envío de efectivo a la administradora ("Cerrar semana"): cuánto y de qué días.
+export interface CashDelivery {
+  id: string;
+  from: string; // YYYY-MM-DD
+  to: string;
+  days: { date: string; cash: number; purchases: number; net: number }[]; // net = lo enviado de ese día
+  salesAmount: number; // efectivo de ventas y abonos enviado
+  packagesAmount: number; // sobre de paquetes web
+  note?: string;
+  status: 'ACTIVE' | 'VOIDED';
+  createdAt: string;
+  createdByEmail: string;
 }

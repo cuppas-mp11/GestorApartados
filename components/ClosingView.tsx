@@ -88,15 +88,16 @@ export const ClosingView: React.FC<ClosingViewProps> = ({ closing: c, aliases, s
             <Row label="+ Cobrado en efectivo" value={formatCurrency(c.cashSales)} />
             <Row label="+ Abonos de apartados (efectivo)" value={formatCurrency(c.reservationCash || 0)} />
             <Row label={c.fundAmount !== undefined ? '− Compras' : '− Compras pagadas de caja chica'} value={purchases > 0 ? `-${formatCurrency(purchases)}` : formatCurrency(0)} thick />
+            {(c.deliveriesTotal || 0) > 0 && <Row label="− Enviado a la administradora" value={`-${formatCurrency(c.deliveriesTotal!)}`} thick />}
             {c.fundAmount !== undefined ? (
               <>
                 <Row label="Caja chica según el sistema" value={formatCurrency(c.fundExpected || 0)} />
                 <Row label="Efectivo de ventas según el sistema" value={formatCurrency(c.salesExpected || 0)} thick />
                 <Row label="Caja chica contada" value={formatCurrency(c.fundCounted || 0)} strong fill="bg-[#e8f7f2]" />
                 <Row label="Efectivo de ventas contado" value={formatCurrency(c.salesCounted || 0)} strong fill="bg-[#e8f7f2]" />
-                <Row label="Enviado a la administradora" value={formatCurrency(c.sentToAdmin || 0)} thick />
+                {(c.sentToAdmin || 0) > 0 && <Row label="Enviado a la administradora" value={formatCurrency(c.sentToAdmin)} thick />}
                 <Row label="Queda en caja chica" value={formatCurrency(c.fundKept || 0)} strong fill="bg-slate-200" />
-                <Row label="Efectivo de ventas sin enviar" value={formatCurrency(c.salesKept || 0)} thick />
+                <Row label="Efectivo de ventas acumulado" value={formatCurrency(c.salesKept || 0)} thick />
               </>
             ) : (
               <>

@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { DailyClosing, Sale, UserRole, WebSale } from '../types';
-import { formatCurrency, formatDate, getCashStatus, getDisplayName, isSameLocalDay, PAYMENT_METHODS } from '../utils';
+import { CashDelivery, DailyClosing, Sale, UserRole, WebSale } from '../types';
+import { formatCurrency, formatDate, getCashStatus, getDeliveredSince, getDisplayName, isSameLocalDay, PAYMENT_METHODS } from '../utils';
+import { DeliveryList } from './DeliveryList';
 import { ClosingView, EyeIcon } from './ClosingView';
 import { buildDayReportPdf, dayReportFileName, downloadPdf } from '../reportPdf';
 
 interface ClosingsPanelProps {
+  deliveries?: CashDelivery[];
+  onVoidDelivery?: (id: string) => Promise<void>;
   closings: DailyClosing[];
   sales: Sale[];
   webSales?: WebSale[]; // solo la administradora las recibe
@@ -15,18 +18,20 @@ interface ClosingsPanelProps {
 
 // Para la administradora: cierres del día enviados por la vendedora, con el
 // cuadre de efectivo. Los que aún no ha revisado salen marcados como NUEVO.
-export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, webSales = [], aliases, role, onMarkSeen }) => {
+export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, webSales = [], aliases, role, deliveries = [], onVoidDelivery, onMarkSeen }) => {
   const [expanded, setExpanded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<DailyClosing | null>(null);
-  if (role !== 'admin' || closings.length === 0) return null;
+  if (role !== 'admin' || (closings.length === 0 && deliveries.length === 0)) return null;
 
   const sorted = [...closings].sort((a, b) => b.date.localeCompare(a.date));
   const unseen = sorted.filter((c) => !c.seenAt).length;
   const latest = sorted[0];
+  const sentAfter = getDeliveredSince(deliveries, latest);
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 30);
-  const sent30 = sorted.filter((c) => c.date >= cutoff.toISOString().slice(0, 10)).reduce((acc, c) => acc + (c.sentToAdmin || 0), 0);
+  const sent30 = sorted.filter((c) => c.date >= cutoff.toISOString().slice(0, 10)).reduce((acc, c) => acc + (c.sentToAdmin || 0), 0)
+    + deliveries.filter((d) => d.status === 'ACTIVE' && d.createdAt >= cutoff.toISOString()).reduce((acc, d) => acc + d.salesAmount + d.packagesAmount, 0);
   const visible = expanded ? sorted : sorted.slice(0, 3);
 
   const pdf = async (c: DailyClosing) => {
@@ -56,15 +61,17 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
       <div className="grid grid-cols-2 gap-2 mb-3">
         <div className="bg-slate-50 rounded-xl px-3 py-2">
           <p className="text-[9px] font-black text-slate-400 uppercase">Caja chica (último cierre)</p>
-          <p className="text-lg font-black text-slate-800">{formatCurrency(latest.fundKept ?? latest.keptInBox)}</p>
-          {latest.salesKept !== undefined && <p className="text-[9px] text-[#8a6a3f] font-black">Ventas sin enviar: {formatCurrency(latest.salesKept)}</p>}
-          <p className="text-[9px] text-slate-400 font-bold">al {formatDate(latest.date)}</p>
+          <p className="text-lg font-black text-slate-800">{formatCurrency(latest ? latest.fundKept ?? latest.keptInBox : 0)}</p>
+          {latest?.salesKept !== undefined && <p className="text-[9px] text-[#8a6a3f] font-black">Ventas sin enviar: {formatCurrency(Math.max(0, latest.salesKept - sentAfter))}</p>}
+          <p className="text-[9px] text-slate-400 font-bold">{latest ? `al ${formatDate(latest.date)}` : 'sin cierres'}</p>
         </div>
         <div className="bg-slate-50 rounded-xl px-3 py-2">
           <p className="text-[9px] font-black text-slate-400 uppercase">Enviado a la admin (30 días)</p>
           <p className="text-lg font-black text-[#1a8a72]">{formatCurrency(sent30)}</p>
         </div>
       </div>
+
+      <div className="mb-3"><DeliveryList deliveries={deliveries} aliases={aliases} role={role} onVoid={onVoidDelivery} limit={expanded ? 50 : 3} /></div>
 
       <div className="space-y-2">
         {visible.map((c) => {
@@ -110,7 +117,7 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
               <p className="text-[11px] font-bold text-slate-600 mt-1.5">
                 {c.sentToAdmin > 0 && <span className="text-[#8a6a3f]">Enviado a la administradora: {formatCurrency(c.sentToAdmin)} · </span>}
                 Queda en caja chica: {formatCurrency(c.fundKept ?? c.keptInBox)}
-                {c.salesKept !== undefined && <> · Ventas sin enviar: {formatCurrency(c.salesKept)}</>}
+                {c.salesKept !== undefined && <> · Efectivo de ventas: {formatCurrency(c.salesKept)}</>}
                 <span className="text-slate-400"> (abrió con {formatCurrency(c.openingCash)} + {formatCurrency(c.cashSales)} cobrado{(c.reservationCash || 0) > 0 ? ` + ${formatCurrency(c.reservationCash || 0)} en abonos` : ''}{c.purchasesTotal > 0 ? ` − ${formatCurrency(c.purchasesTotal)} en compras` : ''})</span>
               </p>
               <p className="text-[10px] text-slate-400 font-bold mt-1">

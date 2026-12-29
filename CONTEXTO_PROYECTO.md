@@ -247,3 +247,7 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Flujo: por enviar (admin) → enviado → recibido (vendedora) → entregado (cobro con EF/TC/DEP/Saldo/combinado; el saldo es el de clientas de tienda). Página "Paquetes", mosaico en Inicio y aviso en Inventario.
 - No toca inventario, colores, ventas de tienda ni comisión. Cierre: bloque aparte "Paquetes web"; el efectivo va en sobre aparte (packagesCashKept/Sent).
 - Finanzas: las ventas web "paga al recoger" cuentan al cobrarse (`getPaidWebSales`).
+
+## v60 — Cerrar semana (28/12/2026)
+- Se quitó del cierre del día la pregunta de entrega (y la casilla del sobre de paquetes).
+- "Cerrar semana" (WeekCloseButton): rango de fechas, resumen por día (efectivo, compras, a enviar), sobre de paquetes, "Registrar envío". Colección `cashDeliveries` (regla Paso 23); admin puede anular. Lo enviado se resta por día (no se suma dos veces) y del siguiente cierre diario (`getDeliveredSince`, por fecha y hora).

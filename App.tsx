@@ -35,6 +35,7 @@ import {
   ReservationRenewalLine,
   SalePayment,
   WebPackage,
+  CashDelivery,
   GarmentPriceEntry,
   Expense,
   ExpenseCategoryItem,
@@ -65,6 +66,7 @@ import { RenewedItemsPanel } from './components/RenewedItemsPanel';
 import { ReservationAlerts } from './components/ReservationAlerts';
 import { PurchasesPanel } from './components/PurchasesPanel';
 import { PackagesPanel } from './components/PackagesPanel';
+import { WeekCloseButton } from './components/WeekCloseButton';
 import { ClosingsPanel } from './components/ClosingsPanel';
 import { ExpensesPanel } from './components/ExpensesPanel';
 import { FinanceSettingsCard } from './components/FinanceSettingsCard';
@@ -107,6 +109,8 @@ import {
   PETTY_CASH_FUND,
   getPackageSummary,
   getPaidWebSales,
+  getPackageEnvelope,
+  getDeliveredSince,
   aggregateStockNeeds,
   getCandidateLotsForCode,
   formatCurrency,
@@ -124,6 +128,7 @@ const CREDIT_LEDGER_COLLECTION = 'creditLedger';
 const RETURNS_COLLECTION = 'returns';
 const WEB_SALES_COLLECTION = 'webSales';
 const PACKAGES_COLLECTION = 'packages';
+const DELIVERIES_COLLECTION = 'cashDeliveries';
 const WEB_ITEMS_COLLECTION = 'webItems';
 const WEB_CREDITS_COLLECTION = 'webCredits';
 const WEB_SETTINGS_DOC = 'main';
@@ -165,6 +170,7 @@ const App: React.FC = () => {
   // Ventas en línea: solo la administradora las lee (ver GUIA_FIREBASE.md, Paso 21).
   const [webSales, setWebSales] = useState<WebSale[]>([]);
   const [packages, setPackages] = useState<WebPackage[]>([]);
+  const [deliveries, setDeliveries] = useState<CashDelivery[]>([]);
   const [webItems, setWebItems] = useState<WebItem[]>([]);
   const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
   const [webCredits, setWebCredits] = useState<WebCredit[]>([]);
@@ -250,6 +256,12 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!user) return;
     setDataLoading(true);
+
+    const unsubDeliveries = onSnapshot(
+      collection(db, DELIVERIES_COLLECTION),
+      (snapshot) => setDeliveries(snapshot.docs.map((d) => d.data() as CashDelivery)),
+      (error) => console.error('Error leyendo envíos de efectivo:', error)
+    );
 
     const unsubPackages = onSnapshot(
       collection(db, PACKAGES_COLLECTION),
@@ -353,6 +365,7 @@ const App: React.FC = () => {
     return () => {
       unsubReservations();
       unsubPackages();
+      unsubDeliveries();
       unsubPurchases();
       unsubInventory();
       unsubCustomers();
@@ -1195,8 +1208,6 @@ const App: React.FC = () => {
     openingCash: number;
     fundCounted: number;
     salesCounted: number;
-    sentToAdmin: number;
-    sendPackages: boolean;
     note: string;
   }): Promise<DailyClosing> => {
     const date = getLocalDateStr();
@@ -1205,7 +1216,9 @@ const App: React.FC = () => {
     const cashSales = getCashSalesSince(sales, previous, date);
     const reservationCash = getReservationCashSince(reservations, previous, date);
     const purchasesTotal = getPurchasesSince(purchases, previous, date);
-    const expectedCash = input.openingCash + cashSales + reservationCash - purchasesTotal;
+    const deliveriesTotal = getDeliveredSince(deliveries, previous);
+    const legacySent = closings.find((c) => c.date === date)?.sentToAdmin || 0; // cierres hechos antes de "Cerrar semana"
+    const expectedCash = input.openingCash + cashSales + reservationCash - purchasesTotal - deliveriesTotal - legacySent;
     const countedCash = input.fundCounted + input.salesCounted;
     const expected = splitCash(expectedCash);
     const pk = getPackageSummary(packages, previous, date);
@@ -1229,19 +1242,20 @@ const App: React.FC = () => {
       expectedCash,
       countedCash,
       difference: countedCash - expectedCash,
-      sentToAdmin: input.sentToAdmin,
-      keptInBox: countedCash - input.sentToAdmin,
+      sentToAdmin: legacySent,
+      deliveriesTotal,
+      keptInBox: countedCash,
       fundAmount: PETTY_CASH_FUND,
       fundExpected: expected.fund,
       salesExpected: expected.sales,
       fundCounted: input.fundCounted,
       salesCounted: input.salesCounted,
       fundKept: counted.fund,
-      salesKept: counted.sales - input.sentToAdmin,
+      salesKept: counted.sales,
       packagesCount: pk.count,
       packagesByMethod: pk.byMethod,
-      packagesCashSent: input.sendPackages ? pk.cashDue : 0,
-      packagesCashKept: input.sendPackages ? 0 : pk.cashDue,
+      packagesCashSent: closings.find((c) => c.date === date)?.packagesCashSent || 0,
+      packagesCashKept: getPackageEnvelope(packages, deliveries, closings),
       ...(input.note ? { note: input.note } : {}),
     };
     await setDoc(doc(db, DAILY_CLOSINGS_COLLECTION, date), closing);
@@ -1601,6 +1615,18 @@ const App: React.FC = () => {
       tx.update(doc(db, WEB_SALES_COLLECTION, id), { status: 'CANCELLED', cancelledAt: new Date().toISOString(), cancelledByEmail: email });
     });
   };
+  // ---- Envíos de efectivo ("Cerrar semana") ----
+  const addDelivery = async (input: Pick<CashDelivery, 'from' | 'to' | 'days' | 'salesAmount' | 'packagesAmount' | 'note'>) => {
+    const id = generateId();
+    const { note, ...rest } = input;
+    const delivery: CashDelivery = { ...rest, ...(note ? { note } : {}), id, status: 'ACTIVE', createdAt: new Date().toISOString(), createdByEmail: user?.email || 'desconocido' };
+    await setDoc(doc(db, DELIVERIES_COLLECTION, id), delivery);
+  };
+  const voidDelivery = async (id: string) => {
+    if (role !== 'admin') return;
+    await updateDoc(doc(db, DELIVERIES_COLLECTION, id), { status: 'VOIDED' });
+  };
+
   // ---- Paquetes web recogidos en tienda ----
   const sendPackage = async (id: string) => {
     if (role !== 'admin') return;
@@ -2169,7 +2195,8 @@ const App: React.FC = () => {
                       : `${packages.filter((p) => p.status === 'RECEIVED').length} por entregar`}
                   </p>
                 </button>
-                <DailyClosingButton packages={packages} variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
+                <DailyClosingButton deliveries={deliveries} packages={packages} variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
+                <WeekCloseButton variant="card" sales={sales} reservations={reservations} purchases={purchases} closings={closings} packages={packages} deliveries={deliveries} aliases={aliases} role={role} onRegister={addDelivery} onVoid={voidDelivery} />
 
                 <button
                   onClick={() => setPage('ventas')}
@@ -2309,7 +2336,7 @@ const App: React.FC = () => {
                   <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest">Resumen</h2>
                   <SalesExportMenu sales={sales} aliases={aliases} />
                 </div>
-                <ClosingsPanel closings={closings} sales={sales} webSales={getPaidWebSales(webSales, packages)} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
+                <ClosingsPanel closings={closings} sales={sales} webSales={getPaidWebSales(webSales, packages)} deliveries={deliveries} onVoidDelivery={voidDelivery} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
                 <SalesStats sales={sales} />
                 <TodaySalesHistory sales={sales} role={role} onCancelSale={cancelSale} onEditSale={setEditingSale} />
               </div>
@@ -2335,7 +2362,8 @@ const App: React.FC = () => {
                 {saleMode === 'quick' ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <QuickSaleForm role={role || 'employee'} onAdd={addSale} inventory={inventory} lots={lots} customers={customers} lotColorSettings={lotColorSettings} />
-                    <DailyClosingButton packages={packages} sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
+                    <DailyClosingButton deliveries={deliveries} packages={packages} sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
+                    <WeekCloseButton sales={sales} reservations={reservations} purchases={purchases} closings={closings} packages={packages} deliveries={deliveries} aliases={aliases} role={role} onRegister={addDelivery} onVoid={voidDelivery} />
                   </div>
                 ) : (
                   <SalesHistory sales={sales} onCancel={(id: string) => cancelSale(id)} onEditSale={setEditingSale} role={role} aliases={aliases} />
@@ -2454,7 +2482,7 @@ const App: React.FC = () => {
           {page === 'compras' && (
             <PurchasesPanel
               purchases={purchases}
-              snapshot={getPettyCashSnapshot(closings, sales, reservations, purchases, getLocalDateStr())}
+              snapshot={getPettyCashSnapshot(closings, sales, reservations, purchases, getLocalDateStr(), deliveries)}
               role={role}
               currentUid={user?.uid || ''}
               aliases={aliases}

@@ -921,3 +921,19 @@ Publícala en el sitio de **pruebas** y en el **real** antes de usar Paquetes.
 3. Toca **Publicar**.
 
 La vendedora puede ver los paquetes, marcarlos como recibidos y entregados y anotar el pago, pero no cambiar el monto a cobrar.
+
+---
+
+## Paso 23: Cerrar semana (⚠️ requiere agregar una regla)
+
+Publícala en **pruebas** y en el **real**. Junto a las demás reglas:
+
+```
+    match /cashDeliveries/{id} {
+      allow read, create: if request.auth != null;
+      allow update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
+```
+
+La vendedora puede registrar y ver envíos; solo la administradora puede anularlos.

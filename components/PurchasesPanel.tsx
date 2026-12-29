@@ -74,7 +74,7 @@ export const PurchasesPanel: React.FC<PurchasesPanelProps> = ({ purchases, snaps
               <p className="text-3xl font-black text-[#1a8a72]">{formatCurrency(splitCash(snapshot.balance).fund)}</p>
               <p className="text-sm font-black text-slate-700 mt-1">Efectivo de ventas: {formatCurrency(splitCash(snapshot.balance).sales)}</p>
               <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                Quedó {formatCurrency(snapshot.base)} (ambos fondos) en el cierre del {formatDate(snapshot.baseDate)} + {formatCurrency(snapshot.cashSince)} cobrado en efectivo − {formatCurrency(snapshot.purchasesSince)} en compras.
+                Quedó {formatCurrency(snapshot.base)} (ambos fondos) en el cierre del {formatDate(snapshot.baseDate)} + {formatCurrency(snapshot.cashSince)} cobrado en efectivo − {formatCurrency(snapshot.purchasesSince)} en compras{snapshot.deliveredSince > 0 ? ` − ${formatCurrency(snapshot.deliveredSince)} enviado` : ''}.
               </p>
             </>
           ) : (

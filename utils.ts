@@ -1,7 +1,7 @@
 import {
   CashPurchase, DailyClosing, Reservation, ReservationStatus, Lot, Sale, SaleItem, SalePayment, PaymentMethod, Customer,
   GarmentPriceEntry, Expense, ExpenseCategoryItem, ExpenseTemplate,
-  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings, WebPackage,
+  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings, WebPackage, CashDelivery,
 } from './types';
 
 // Plazo de vencimiento centralizado (antes estaba repetido en 3 archivos distintos)
@@ -696,12 +696,13 @@ export const getPurchasesSince = (purchases: CashPurchase[], previous: DailyClos
 
 // Caja chica "ahora", según el sistema: lo que quedó en el último cierre + efectivo
 // cobrado desde entonces − compras desde entonces. Sin ningún cierre todavía no hay base.
-export const getPettyCashSnapshot = (closings: DailyClosing[], sales: Sale[], reservations: Reservation[], purchases: CashPurchase[], todayStr: string) => {
+export const getPettyCashSnapshot = (closings: DailyClosing[], sales: Sale[], reservations: Reservation[], purchases: CashPurchase[], todayStr: string, deliveries: CashDelivery[] = []) => {
   const last = [...closings].filter((c) => c.date <= todayStr).sort((a, b) => b.date.localeCompare(a.date))[0];
   if (!last) return null;
   const cashSince = getCashSalesSince(sales, last, todayStr) + getReservationCashSince(reservations, last, todayStr);
   const purchasesSince = getPurchasesSince(purchases, last, todayStr);
-  return { baseDate: last.date, base: last.keptInBox, cashSince, purchasesSince, balance: last.keptInBox + cashSince - purchasesSince };
+  const deliveredSince = getDeliveredSince(deliveries, last);
+  return { baseDate: last.date, base: last.keptInBox, cashSince, purchasesSince, deliveredSince, balance: last.keptInBox + cashSince - purchasesSince - deliveredSince };
 };
 
 // ---- Paquetes web recogidos en tienda ----
@@ -714,8 +715,67 @@ export const getPackageSummary = (packages: WebPackage[], previous: DailyClosing
   });
   const byMethod: Record<string, number> = {};
   delivered.forEach((p) => (p.payments || []).forEach((x) => { byMethod[x.method] = (byMethod[x.method] || 0) + x.amount; }));
-  return { count: delivered.length, byMethod, cashDue: (previous?.packagesCashKept || 0) + (byMethod.cash || 0) };
+  return { count: delivered.length, byMethod };
 };
+
+// Efectivo que debe haber en el sobre de paquetes: todo lo cobrado menos lo ya enviado.
+export const getPackageEnvelope = (packages: WebPackage[], deliveries: CashDelivery[], closings: DailyClosing[]): number => {
+  const cobrado = packages.filter((p) => p.status === 'DELIVERED')
+    .reduce((a, p) => a + (p.payments || []).filter((x) => x.method === 'cash').reduce((b, x) => b + x.amount, 0), 0);
+  const enviado = deliveries.filter((d) => d.status === 'ACTIVE').reduce((a, d) => a + d.packagesAmount, 0)
+    + closings.reduce((a, c) => a + (c.packagesCashSent || 0), 0);
+  return Math.max(0, Math.round((cobrado - enviado) * 100) / 100);
+};
+
+// ---- Envíos de efectivo ("Cerrar semana") ----
+export const shortDay = (day: string): string => {
+  const d = parseLocalDateInput(day);
+  return `${['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+// Por cada día del rango: efectivo cobrado (ventas + abonos), compras, lo ya enviado y lo pendiente.
+export const getDeliveryDays = (sales: Sale[], reservations: Reservation[], purchases: CashPurchase[], deliveries: CashDelivery[], from: string, to: string) => {
+  const map = new Map<string, { date: string; cash: number; purchases: number; sent: number }>();
+  const day = (date: string) => {
+    if (!map.has(date)) map.set(date, { date, cash: 0, purchases: 0, sent: 0 });
+    return map.get(date)!;
+  };
+  const inRange = (d: string) => d >= from && d <= to;
+  sales.filter((s) => (s.status as unknown as string) === 'COMPLETED').forEach((s) => {
+    const d = getLocalDateStr(s.date);
+    const cash = s.payments.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amount, 0);
+    if (inRange(d) && cash > 0) day(d).cash += cash;
+  });
+  reservations.filter((r) => r.status !== ReservationStatus.DELETED).forEach((r) => (r.payments || []).forEach((p) => {
+    const d = getLocalDateStr(p.date);
+    if (inRange(d) && p.amount) day(d).cash += p.amount;
+  }));
+  purchases.filter((p) => p.status === 'ACTIVE' && inRange(p.date)).forEach((p) => { day(p.date).purchases += p.amount; });
+  deliveries.filter((x) => x.status === 'ACTIVE').forEach((x) => x.days.forEach((d) => { if (inRange(d.date)) day(d.date).sent += d.net; }));
+  return Array.from(map.values())
+    .map((d) => ({ ...d, pending: Math.round((d.cash - d.purchases - d.sent) * 100) / 100 }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+};
+
+// "Desde" sugerido: el día del último envío (lo ya enviado no se vuelve a sumar); sin envíos, los últimos 7 días.
+export const getDefaultDeliveryStart = (deliveries: CashDelivery[], closings: DailyClosing[], todayStr: string): string => {
+  const last = deliveries.filter((d) => d.status === 'ACTIVE').map((d) => d.to).sort().pop();
+  const legacy = closings.filter((c) => (c.sentToAdmin || 0) > 0).map((c) => c.date).sort().pop();
+  const back = parseLocalDateInput(todayStr);
+  back.setDate(back.getDate() - 6);
+  let start = last || getLocalDateStr(back.toISOString());
+  if (!last && legacy && legacy >= start) {
+    const next = parseLocalDateInput(legacy);
+    next.setDate(next.getDate() + 1);
+    start = getLocalDateStr(next.toISOString());
+  }
+  return start > todayStr ? todayStr : start;
+};
+
+// Efectivo de ventas enviado después de un cierre.
+export const getDeliveredSince = (deliveries: CashDelivery[], previous: DailyClosing | undefined): number =>
+  deliveries.filter((d) => d.status === 'ACTIVE' && (!previous || d.createdAt > previous.closedAt))
+    .reduce((a, d) => a + d.salesAmount, 0);
 
 // Ventas web para Finanzas: las de "paga al recoger" cuentan cuando se cobran, con el método usado.
 export const getPaidWebSales = (webSales: WebSale[], packages: WebPackage[]): WebSale[] =>
