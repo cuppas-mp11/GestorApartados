@@ -77,6 +77,7 @@ export interface Lot {
   verifiedByEmail?: string;
   verifiedAt?: string;
   importId?: string; // si vino de una carga inicial desde Excel (para poder deshacerla)
+  costLotId?: string; // lote del que vienen estas prendas (renovación o devolución): de ahí se toma su costo
 }
 
 // ---- Sistema de lotes por color (reemplaza la alerta verde/ámbar/rojo) ----
@@ -638,4 +639,14 @@ export interface CashDelivery {
   status: 'ACTIVE' | 'VOIDED';
   createdAt: string;
   createdByEmail: string;
+}
+
+// Costo real de un lote (solo administradora). id = id del lote.
+export interface LotCost {
+  id: string;
+  code: string;
+  label: string;
+  cost: number; // lo que costó cada prenda (promedio si en la entrega había costos distintos)
+  extras: { label: string; amount: number }[]; // planchado, empaque... que sí aplican, por prenda
+  createdAt: string;
 }

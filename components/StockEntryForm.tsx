@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { QtyStepper } from './QtyStepper';
 import { GarmentPicker } from './GarmentPicker';
-import { InventoryItem, Lot, LotColorSettings } from '../types';
+import { InventoryItem, Lot, LotColorSettings, LotCost, UnitCostItem } from '../types';
 import {
   generateId, parseLocalDateInput, formatCurrency, getLocalDateStr,
   buildColorLotLabel, getLotColorForDate, getNextColorBlockStart, getLotColorStyle, formatLotColorCode, isNoColorItem,
-  buildCodePrefix,
+  buildCodePrefix, isJewelry, normalizeText,
 } from '../utils';
 
 interface StockEntryFormProps {
   inventory: InventoryItem[];
-  onSubmit: (lots: Lot[]) => void;
+  onSubmit: (lots: Lot[], costs: LotCost[]) => void | Promise<void>;
+  unitCosts: UnitCostItem[]; // planchado, empaque... (se configuran en Finanzas)
+  lotCosts: LotCost[];
   // Crea en el catálogo las prendas de liquidación que aún no existan (ej. LIQSUE-30).
   onAddInventoryItems?: (items: InventoryItem[]) => void | Promise<void>;
   lotColorSettings: LotColorSettings;
@@ -21,10 +23,26 @@ interface EntryRow {
   liqPrice?: string; // precio de liquidación (define el código, ej. LIQSUE-30)
   id: string;
   code: string; // InventoryItem.id
+  cost?: string; // lo que costó cada prenda
+  extras?: Record<string, boolean>; // gastos marcados a mano (sin tocar = según el tipo)
   quantity: number;
 }
 
-export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSubmit, onAddInventoryItems, lotColorSettings }) => {
+export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSubmit, onAddInventoryItems, lotColorSettings, unitCosts, lotCosts }) => {
+  const [saving, setSaving] = useState(false);
+  // Joyas: ningún gasto. Oferta, liquidación y Pieza verano: todos menos planchado. Ropa: todos.
+  const isOn = (row: EntryRow, u: UnitCostItem): boolean => {
+    if (row.extras && u.id in row.extras) return row.extras[u.id];
+    const inv = inventory.find((i) => i.id === row.code);
+    if (inv && isJewelry(inv)) return false;
+    if (row.liquidation || (inv && isNoColorItem(inv))) return !/planch/i.test(u.label);
+    return true;
+  };
+  const lastCost = (invId: string): string => {
+    const code = inventory.find((i) => i.id === invId)?.code;
+    const last = lotCosts.filter((c) => c.code === code).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    return last ? String(last.cost) : '';
+  };
   const [isOpen, setIsOpen] = useState(false);
   const [note, setNote] = useState('');
   const [entryDate, setEntryDate] = useState(getLocalDateStr());
@@ -47,8 +65,9 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
   const updateRow = (id: string, updates: Partial<EntryRow>) =>
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...updates } : r)));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const validRows = rows.filter((r) => r.code && r.quantity > 0);
     if (validRows.length === 0) {
       alert('Agrega al menos una prenda con cantidad válida.');
@@ -78,7 +97,11 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
       alert('Escribe el precio de liquidación de las prendas marcadas como "Liquidación".');
       return;
     }
-    const newLots: Lot[] = validRows.map((r) => {
+    if (validRows.some((r) => !(parseFloat(r.cost ?? '') >= 0))) {
+      alert('Escribe el costo de cada prenda (puede ser 0).');
+      return;
+    }
+    const rowLots: Lot[] = validRows.map((r) => {
       const inv = resolveTarget(r);
       const noColor = isNoColorItem(inv);
       // Lo que no lleva color (oferta, liquidación, joyas) siempre cuenta desde que llegó.
@@ -97,8 +120,35 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
       };
     });
 
-    if (newCatalog.length > 0) onAddInventoryItems?.(newCatalog);
-    onSubmit(newLots);
+    // La misma prenda dos veces en la entrega queda como UN lote, con el costo promedio.
+    const newLots: Lot[] = [];
+    const sums = new Map<string, { cost: number; extras: Map<string, number> }>();
+    rowLots.forEach((lot, idx) => {
+      const r = validRows[idx];
+      let target = newLots.find((l) => l.code === lot.code && l.label === lot.label);
+      if (target) { target.quantityIn += lot.quantityIn; target.quantityRemaining += lot.quantityRemaining; }
+      else { target = { ...lot }; newLots.push(target); sums.set(target.id, { cost: 0, extras: new Map() }); }
+      const s = sums.get(target.id)!;
+      s.cost += parseFloat(r.cost!) * r.quantity;
+      unitCosts.filter((u) => isOn(r, u)).forEach((u) => s.extras.set(u.label, (s.extras.get(u.label) || 0) + u.amount * r.quantity));
+    });
+    const now = new Date().toISOString();
+    const costs: LotCost[] = newLots.map((l) => {
+      const s = sums.get(l.id)!;
+      return { id: l.id, code: l.code, label: l.label, cost: s.cost / l.quantityIn, extras: Array.from(s.extras, ([label, total]) => ({ label, amount: total / l.quantityIn })), createdAt: now };
+    });
+
+    setSaving(true);
+    try {
+      if (newCatalog.length > 0) await onAddInventoryItems?.(newCatalog);
+      await onSubmit(newLots, costs);
+    } catch (err) {
+      console.error(err);
+      alert('No se pudo guardar la entrega. Revisa tu conexión y que la regla de Firebase del Paso 24 esté publicada.');
+      return;
+    } finally {
+      setSaving(false);
+    }
     setRows([{ id: generateId(), code: '', quantity: 1 }]);
     setNote('');
     setEntryDate(getLocalDateStr());
@@ -166,7 +216,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                         hideStock
                         placeholder="-- Seleccionar Prenda --"
                         value={row.code}
-                        onChange={(id) => updateRow(row.id, { code: id })}
+                        onChange={(id) => updateRow(row.id, { code: id, cost: lastCost(id), extras: undefined })}
                         options={inventory.map((inv) => ({ inv, stock: 0 }))}
                       />
                     </div>
@@ -185,6 +235,19 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
                       </label>
                     ); })()}
                   </div>
+                  {row.code && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-200 pt-2">
+                      <label className="flex items-center gap-1 text-[10px] font-black text-slate-500 uppercase">Costo c/u Q
+                        <input type="number" min="0" step="any" inputMode="decimal" className="w-20 px-2 py-1 border border-[#2bb297]/40 rounded-md text-xs font-black text-right bg-white" value={row.cost ?? ''} onChange={(e) => updateRow(row.id, { cost: e.target.value })} />
+                      </label>
+                      {unitCosts.map((u) => (
+                        <label key={u.id} className="flex items-center gap-1 text-[10px] font-bold text-slate-600 cursor-pointer">
+                          <input type="checkbox" className="w-3.5 h-3.5 accent-[#2bb297]" checked={isOn(row, u)} onChange={(e) => updateRow(row.id, { extras: { ...row.extras, [u.id]: e.target.checked } })} />
+                          {u.label} {formatCurrency(u.amount)}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                   {row.liquidation && (() => { const sel = inventory.find((i) => i.id === row.code); if (!sel || isNoColorItem(sel)) return null; const pr = parseFloat(row.liqPrice || ''); return (
                     <div className="mt-1 flex flex-wrap items-center gap-2 bg-[#c9a876]/10 border border-[#c9a876]/40 rounded-lg px-2.5 py-2">
                       <span className="text-[10px] font-black text-[#8a6a3f] whitespace-nowrap">Precio de liquidación Q</span>
@@ -241,7 +304,7 @@ export const StockEntryForm: React.FC<StockEntryFormProps> = ({ inventory, onSub
             </button>
             <button
               type="submit"
-              disabled={inventory.length === 0}
+              disabled={inventory.length === 0 || saving}
               className="flex-1 px-5 py-2 bg-[#2bb297] disabled:bg-slate-300 text-white rounded-lg font-bold text-sm"
             >
               Guardar Entrega

@@ -258,3 +258,9 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 ## Pendiente acordado (aún NO construido): costos por prenda
 - La administradora pondrá costo c/u y casillas de gastos (planchado, empaque...) en cada prenda al registrar mercadería; joyas y oferta sin planchado. Costos guardados aparte (la vendedora no los ve), por lote; mismo código con costos distintos = promedio (provisional, a futuro código de barras). El costo debe seguir a la prenda al cambiar de lote.
 - Comisiones: se pagan cada mes o 15 días y habrá que hacer "cierres de comisiones". Sin fecha de inicio: la usuaria avisará. Falta definir qué hacer con la mercadería ya cargada sin costo (precio general de respaldo o completar costos).
+
+## v62 — Costos por prenda (29/12/2026) — reemplaza el "Pendiente acordado" de v61
+- Al registrar mercadería: costo c/u obligatorio y casillas de gastos (de Finanzas). Por defecto: joyas ninguno; oferta/liquidación/Pieza verano sin planchado; ropa todos. Mismo código repetido en una entrega = un lote con promedio.
+- Colección `lotCosts` (solo admin, Paso 24). `Lot.costLotId` hace que el costo siga a la prenda (renovación/devolución).
+- Finanzas usa el costo del lote de cada venta (stockAllocations); sin costo, respaldo: precio por prenda + todos los gastos (como antes). Ventas web sin cambios. Tarjeta para corregir costos en Finanzas.
+- Comisiones: aún sin fecha de inicio ni cierres.

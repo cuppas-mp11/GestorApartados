@@ -36,6 +36,7 @@ import {
   SalePayment,
   WebPackage,
   CashDelivery,
+  LotCost,
   GarmentPriceEntry,
   Expense,
   ExpenseCategoryItem,
@@ -67,6 +68,7 @@ import { ReservationAlerts } from './components/ReservationAlerts';
 import { PurchasesPanel } from './components/PurchasesPanel';
 import { PackagesPanel } from './components/PackagesPanel';
 import { WeekCloseButton } from './components/WeekCloseButton';
+import { LotCostsCard } from './components/LotCostsCard';
 import { ClosingsPanel } from './components/ClosingsPanel';
 import { ExpensesPanel } from './components/ExpensesPanel';
 import { FinanceSettingsCard } from './components/FinanceSettingsCard';
@@ -129,6 +131,7 @@ const RETURNS_COLLECTION = 'returns';
 const WEB_SALES_COLLECTION = 'webSales';
 const PACKAGES_COLLECTION = 'packages';
 const DELIVERIES_COLLECTION = 'cashDeliveries';
+const LOT_COSTS_COLLECTION = 'lotCosts';
 const WEB_ITEMS_COLLECTION = 'webItems';
 const WEB_CREDITS_COLLECTION = 'webCredits';
 const WEB_SETTINGS_DOC = 'main';
@@ -171,6 +174,7 @@ const App: React.FC = () => {
   const [webSales, setWebSales] = useState<WebSale[]>([]);
   const [packages, setPackages] = useState<WebPackage[]>([]);
   const [deliveries, setDeliveries] = useState<CashDelivery[]>([]);
+  const [lotCosts, setLotCosts] = useState<LotCost[]>([]);
   const [webItems, setWebItems] = useState<WebItem[]>([]);
   const [webSettings, setWebSettings] = useState<WebSettings>(DEFAULT_WEB_SETTINGS);
   const [webCredits, setWebCredits] = useState<WebCredit[]>([]);
@@ -396,6 +400,11 @@ const App: React.FC = () => {
       return;
     }
 
+    const unsubLotCosts = onSnapshot(
+      collection(db, LOT_COSTS_COLLECTION),
+      (snapshot) => setLotCosts(snapshot.docs.map((d) => d.data() as LotCost)),
+      (error) => console.error('Error leyendo costos por lote:', error)
+    );
     const unsubWebSales = onSnapshot(
       collection(db, WEB_SALES_COLLECTION),
       (snapshot) => setWebSales((snapshot.docs.map((d) => d.data() as WebSale)).sort((a, b) => b.correlative - a.correlative)),
@@ -453,6 +462,7 @@ const App: React.FC = () => {
       unsubExpenseTemplates();
       unsubExpenses();
       unsubSettings();
+      unsubLotCosts();
       unsubWebSales();
       unsubWebItems();
       unsubWebSettings();
@@ -789,9 +799,11 @@ const App: React.FC = () => {
         const inv = inventory.find((i) => i.code === item.code);
         const noColor = inv ? isNoColorItem(inv) : isNoColorCode(item.code);
         const entry = new Date();
+        const originSnap = await transaction.get(doc(db, LOTS_COLLECTION, item.lotId));
         const newLot: Lot = {
           id: generateId(),
           code: item.code,
+          costLotId: (originSnap.data() as Lot | undefined)?.costLotId || item.lotId,
           label: noColor ? `SIN COLOR ${formatLotColorCode(entry.toISOString())}` : buildColorLotLabel(entry, lotColorSettings),
           entryDate: entry.toISOString(),
           quantityIn: item.quantity,
@@ -820,7 +832,14 @@ const App: React.FC = () => {
     await deleteDoc(doc(db, CUSTOMERS_COLLECTION, id));
   };
 
-  const addStockEntry = async (newLots: Lot[]) => {
+  const saveLotCost = async (cost: LotCost) => {
+    if (role !== 'admin') return;
+    await setDoc(doc(db, LOT_COSTS_COLLECTION, cost.id), cost);
+  };
+
+  const addStockEntry = async (newLots: Lot[], costs: LotCost[] = []) => {
+    // Primero los costos: si fallan, no queda mercadería sin costo.
+    for (const cost of costs) await saveLotCost(cost);
     for (const lot of newLots) {
       await setDoc(doc(db, LOTS_COLLECTION, lot.id), lot);
     }
@@ -968,6 +987,7 @@ const App: React.FC = () => {
             } else {
               newLots.set(a.code, {
                 id: generateId(),
+                costLotId: fresh.get(a.lotId)?.costLotId || a.lotId,
                 code: a.code,
                 label: delivery.label,
                 entryDate: delivery.entryDate,
@@ -2425,7 +2445,7 @@ const App: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
                 <InventoryManager items={inventory} lots={lots} reservations={reservations} onUpdate={handleInventoryUpdate} role={role} onEditPrice={editInventoryPrice} />
                 {role === 'admin' && (
-                  <StockEntryForm inventory={inventory} onSubmit={addStockEntry} onAddInventoryItems={(items) => handleInventoryUpdate([...inventory, ...items])} lotColorSettings={lotColorSettings} />
+                  <StockEntryForm unitCosts={financeSettings.unitCosts || []} lotCosts={lotCosts} inventory={inventory} onSubmit={addStockEntry} onAddInventoryItems={(items) => handleInventoryUpdate([...inventory, ...items])} lotColorSettings={lotColorSettings} />
                 )}
                 <ColorCalendar settings={lotColorSettings} />
                 <PackagesPanel incomingOnly packages={packages} role={role} customers={customers} aliases={aliases} onSend={sendPackage} onReceive={receivePackage} onDeliver={deliverPackage} />
@@ -2535,6 +2555,8 @@ const App: React.FC = () => {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
                   <ProfitabilitySummary
+                    lots={lots}
+                    lotCosts={lotCosts}
                     sales={sales}
                     expenses={expenses}
                     purchases={purchases}
@@ -2565,6 +2587,7 @@ const App: React.FC = () => {
                   <FinanceSettingsCard settings={financeSettings} aliases={aliases} onSave={saveFinanceSettings} />
                   <AbonosApartadosCard customers={customers} creditLedger={creditLedger} reservations={reservations} onWriteOff={writeOffCredit} />
                   <GarmentPriceCard entries={garmentPrices} aliases={aliases} onAdd={addGarmentPrice} />
+                  <LotCostsCard costs={lotCosts} unitCosts={financeSettings.unitCosts || []} onSave={saveLotCost} />
                 </div>
               </div>
             )

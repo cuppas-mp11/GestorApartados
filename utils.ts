@@ -1,7 +1,7 @@
 import {
   CashPurchase, DailyClosing, Reservation, ReservationStatus, Lot, Sale, SaleItem, SalePayment, PaymentMethod, Customer,
   GarmentPriceEntry, Expense, ExpenseCategoryItem, ExpenseTemplate,
-  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings, WebPackage, CashDelivery,
+  UnitCostItem, FinanceSettings, LotColorSettings, LotStage, InventoryItem, ReturnRecord, WebSale, WebSettings, WebPackage, CashDelivery, LotCost,
 } from './types';
 
 // Plazo de vencimiento centralizado (antes estaba repetido en 3 archivos distintos)
@@ -541,17 +541,49 @@ export interface ProfitabilityBreakdown {
   profitAfterCommission: number; // netProfit - vendorCommission
 }
 
+// ---- Costo real por lote ----
+export const getLotCostExtras = (c: LotCost): number => c.extras.reduce((a, x) => a + (x.amount || 0), 0);
+
+// Costo de UNA prenda de un lote. Sin costo registrado (mercadería anterior) se usa el respaldo:
+// el "precio por prenda" vigente ese día + todos los costos por prenda.
+export const makeUnitCost = (lots: Lot[], lotCosts: LotCost[], garmentPrices: GarmentPriceEntry[], settings: FinanceSettings) => {
+  const byId = new Map(lotCosts.map((c) => [c.id, c]));
+  const origin = new Map(lots.map((l) => [l.id, l.costLotId]));
+  return (lotId: string | undefined, date: string) => {
+    const rec = lotId ? byId.get(lotId) || byId.get(origin.get(lotId) || '') : undefined;
+    return rec
+      ? { garment: rec.cost, extras: getLotCostExtras(rec), real: true }
+      : { garment: getGarmentPriceForDate(garmentPrices, date), extras: getUnitCostsTotal(settings.unitCosts || []), real: false };
+  };
+};
+export type UnitCostFn = ReturnType<typeof makeUnitCost>;
+
+export const getSaleCost = (sale: Sale, unitCost: UnitCostFn) => {
+  let left = getSaleItemsCount(sale);
+  const out = { garment: 0, extras: 0, realUnits: 0 };
+  const add = (lotId: string | undefined, q: number) => {
+    const c = unitCost(lotId, sale.date);
+    out.garment += c.garment * q;
+    out.extras += c.extras * q;
+    if (c.real) out.realUnits += q;
+  };
+  (sale.stockAllocations || []).forEach((a) => { const q = Math.min(left, a.quantity); if (q > 0) { add(a.lotId, q); left -= q; } });
+  if (left > 0) add(undefined, left);
+  return out;
+};
+
 export const calculateProfitability = (
   sales: Sale[],
   garmentPrices: GarmentPriceEntry[],
-  settings: FinanceSettings
+  settings: FinanceSettings,
+  unitCost: UnitCostFn = makeUnitCost([], [], garmentPrices, settings)
 ): ProfitabilityBreakdown => {
   const revenue = sales.reduce((acc, s) => acc + getSaleTotal(s), 0);
   const itemsSold = sales.reduce((acc, s) => acc + getSaleItemsCount(s), 0);
 
-  const cogsGarment = sales.reduce((acc, s) => acc + getSaleItemsCount(s) * getGarmentPriceForDate(garmentPrices, s.date), 0);
-
-  const cogsUnitCosts = itemsSold * getUnitCostsTotal(settings.unitCosts || []);
+  const costs = sales.map((s) => getSaleCost(s, unitCost));
+  const cogsGarment = costs.reduce((acc, c) => acc + c.garment, 0);
+  const cogsUnitCosts = costs.reduce((acc, c) => acc + c.extras, 0);
   const cardTotal = getPaymentMethodTotal(sales, 'card');
   const transferTotal = getPaymentMethodTotal(sales, 'transfer');
   const cardFee = cardTotal * ((settings.cardCommissionPercent || 0) / 100);
@@ -589,12 +621,13 @@ export interface SellerCommission {
 export const calculateCommissionsBySeller = (
   sales: Sale[],
   garmentPrices: GarmentPriceEntry[],
-  settings: FinanceSettings
+  settings: FinanceSettings,
+  unitCost?: UnitCostFn
 ): SellerCommission[] =>
   getDistinctSellerEmails(sales)
     .map((email) => ({
       email,
-      breakdown: calculateProfitability(sales.filter((s) => s.soldByEmail === email), garmentPrices, settings),
+      breakdown: calculateProfitability(sales.filter((s) => s.soldByEmail === email), garmentPrices, settings, unitCost),
     }))
     .sort((a, b) => b.breakdown.revenue - a.breakdown.revenue);
 

@@ -64,7 +64,7 @@ export const GarmentPriceCard: React.FC<GarmentPriceCardProps> = ({ entries, ali
   return (
     <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
       <div className="flex items-center justify-between mb-3">
-        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Precio por prenda</p>
+        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Precio de respaldo (mercadería sin costo)</p>
         {!editing && (
           <button onClick={startEdit} className="text-[10px] font-black text-[#2bb297] hover:text-[#1a8a72] uppercase">
             {current ? 'Cambiar precio' : 'Registrar precio'}

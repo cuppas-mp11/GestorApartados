@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { downloadStyledExcel, Cell } from '../excelStyle';
-import { Sale, Expense, CashPurchase, CreditTransaction, ExpenseCategoryItem, GarmentPriceEntry, FinanceSettings, ReturnRecord, WebSale, WebSettings } from '../types';
+import { Sale, Expense, CashPurchase, CreditTransaction, ExpenseCategoryItem, GarmentPriceEntry, FinanceSettings, ReturnRecord, WebSale, WebSettings, Lot, LotCost } from '../types';
 import {
   formatCurrency,
   formatDate,
@@ -8,12 +8,13 @@ import {
   getSalesInRange,
   getExpensesInRange,
   getExpensesTotal,
-  getUnitCostsTotal,
   calculateProfitability,
   calculateCommissionsBySeller,
   getExpenseCategoryLabel,
   getDisplayName,
   getGarmentPriceForDate,
+  makeUnitCost,
+  getSaleCost,
   getWebSalesInRange,
   calculateWebProfitability,
   DEFAULT_WEB_SETTINGS,
@@ -30,6 +31,8 @@ interface ProfitabilitySummaryProps {
   categories: ExpenseCategoryItem[];
   garmentPrices: GarmentPriceEntry[];
   settings: FinanceSettings;
+  lots?: Lot[];
+  lotCosts?: LotCost[];
   aliases: Record<string, string>;
 }
 
@@ -40,16 +43,17 @@ const firstOfMonthStr = () => {
 };
 
 export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
-  sales, expenses, purchases, writeOffs, returns = [], webSales = [], webSettings = DEFAULT_WEB_SETTINGS, categories, garmentPrices, settings, aliases,
+  sales, expenses, purchases, writeOffs, returns = [], webSales = [], webSettings = DEFAULT_WEB_SETTINGS, categories, garmentPrices, settings, aliases, lots = [], lotCosts = [],
 }) => {
   const [start, setStart] = useState(firstOfMonthStr());
   const [end, setEnd] = useState(todayStr());
 
   const rangeSales = getSalesInRange(sales, start, end);
   const rangeExpenses = getExpensesInRange(expenses, start, end);
-  const unitCostsExtra = getUnitCostsTotal(settings.unitCosts || []);
+  const unitCost = makeUnitCost(lots, lotCosts, garmentPrices, settings);
+  const fullCost = (lotId: string | undefined, date: string) => { const c = unitCost(lotId, date); return c.garment + c.extras; };
 
-  const breakdown = calculateProfitability(rangeSales, garmentPrices, settings);
+  const breakdown = calculateProfitability(rangeSales, garmentPrices, settings, unitCost);
   // Las compras pagadas de caja chica también son gasto del negocio: se suman aquí para no registrarlas dos veces.
   const rangePurchases = purchases.filter((p) => p.status === 'ACTIVE' && p.date >= start && p.date <= end);
   const expensesTotal = getExpensesTotal(rangeExpenses) + rangePurchases.reduce((a, p) => a + (p.amount || 0), 0);
@@ -64,10 +68,10 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
   // estaba contado en ninguna venta.
   const damageLoss = rangeAll
     .filter((r) => r.kind === 'DAMAGE')
-    .reduce((a, r) => a + r.items.filter((i) => i.status === 'DISCARDED').reduce((x, i) => x + i.quantity * (getGarmentPriceForDate(garmentPrices, i.resolvedAt || r.date) + unitCostsExtra), 0), 0);
+    .reduce((a, r) => a + r.items.filter((i) => i.status === 'DISCARDED').reduce((x, i) => x + i.quantity * fullCost(i.lotId, i.resolvedAt || r.date), 0), 0);
   const returnsRevenue = rangeReturns.reduce((a, r) => a + r.totalCredit, 0);
   const recoveredCost = rangeReturns.reduce(
-    (a, r) => a + r.items.filter((i) => i.status === 'REENTERED').reduce((x, i) => x + i.quantity * (getGarmentPriceForDate(garmentPrices, r.date) + unitCostsExtra), 0),
+    (a, r) => a + r.items.filter((i) => i.status === 'REENTERED').reduce((x, i) => x + i.quantity * fullCost(i.lotId, r.date), 0),
     0
   );
   const returnAdj = -returnsRevenue + recoveredCost - damageLoss;
@@ -77,23 +81,19 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
   const web = calculateWebProfitability(getWebSalesInRange(webSales, start, end), garmentPrices, settings, webSettings);
   const finalProfit = profitAfterCommission + web.profitAfterCommission + writeOffTotal - expensesTotal;
 
-  // Precio(s) por prenda usados en este rango (normalmente uno; varios si el precio cambió dentro del periodo)
-  const pricesUsed = Array.from(new Set(rangeSales.map((s) => getGarmentPriceForDate(garmentPrices, s.date))));
-  const garmentPriceSub =
-    garmentPrices.length === 0
-      ? 'Sin precio registrado'
-      : pricesUsed.length <= 1
-        ? `${formatCurrency(pricesUsed[0] ?? getGarmentPriceForDate(garmentPrices, end))} × ${breakdown.itemsSold} prenda(s)`
-        : `Precio cambió en el periodo (${pricesUsed.map((x) => formatCurrency(x)).join(', ')}) · ${breakdown.itemsSold} prenda(s)`;
+  // Cuántas prendas del rango usan su costo real y cuántas el precio de respaldo.
+  const realUnits = rangeSales.reduce((a, s) => a + getSaleCost(s, unitCost).realUnits, 0);
+  const backupUnits = breakdown.itemsSold - realUnits;
+  const garmentPriceSub = `${realUnits} con costo real${backupUnits > 0 ? ` · ${backupUnits} con precio de respaldo` : ''}`;
 
-  const bySeller = calculateCommissionsBySeller(rangeSales, garmentPrices, settings);
+  const bySeller = calculateCommissionsBySeller(rangeSales, garmentPrices, settings, unitCost);
 
   const exportExcel = async () => {
     const subtitle = `Del ${formatDate(start)} al ${formatDate(end)}`;
     const chain: Cell[][] = [
       ['Ingresos por ventas', breakdown.revenue],
       ['Prendas vendidas', { v: breakdown.itemsSold, type: 'int' }],
-      ['Costo de la ropa (precio por prenda × prendas vendidas)', -breakdown.cogsGarment],
+      ['Costo de la ropa (costo real; respaldo en mercadería anterior)', -breakdown.cogsGarment],
       ['Preparación y empaque por prenda (planchado, bolsa, etc.)', -breakdown.cogsUnitCosts],
       ['Total pagado con tarjeta', breakdown.cardTotal],
       [`Comisión de tarjeta (${settings.cardCommissionPercent}%)`, -breakdown.cardFee],
@@ -195,7 +195,7 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
         </div>
       </div>
 
-      {garmentPrices.length === 0 && (
+      {garmentPrices.length === 0 && backupUnits > 0 && (
         <div className="bg-[#c9a876]/10 border border-[#c9a876]/30 rounded-xl px-3 py-2 mb-4">
           <p className="text-[11px] font-bold text-[#8a6a3f]">
             ⚠️ Todavía no has registrado el "Precio por prenda" (panel de la derecha). Mientras tanto, el costo de la ropa no se descuenta y la ganancia se ve más alta de lo real.
@@ -211,7 +211,7 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
           value={-breakdown.cogsGarment}
           sub={garmentPriceSub}
         />
-        <Row label="Preparación y empaque por prenda" value={-breakdown.cogsUnitCosts} sub={`${formatCurrency(unitCostsExtra)} × ${breakdown.itemsSold}`} />
+        <Row label="Preparación y empaque por prenda" value={-breakdown.cogsUnitCosts} sub="Solo los gastos marcados en cada prenda" />
         <Row label="Comisión de tarjeta" value={-breakdown.cardFee} sub={`${settings.cardCommissionPercent || 0}% de ${formatCurrency(breakdown.cardTotal)}`} />
         <Row label="IVA de factura" value={-breakdown.invoiceTax} sub={`${settings.invoiceTaxPercent || 0}% de ${formatCurrency(breakdown.cardTotal + breakdown.transferTotal)} (tarjeta + transf.)`} />
         <Row label="Ganancia neta" value={breakdown.netProfit} bold divider />
@@ -260,7 +260,7 @@ export const ProfitabilitySummary: React.FC<ProfitabilitySummaryProps> = ({
       </div>
 
       <p className="text-[9px] text-slate-400 font-bold leading-relaxed mt-4 pt-3 border-t border-slate-100">
-        El costo de las prendas usa el "Precio por prenda" que estaba vigente el día de cada venta, así que si cambias el precio, los reportes de fechas anteriores no se alteran. La comisión de tarjeta y el IVA se calculan sobre lo realmente cobrado por cada método. Si el periodo cierra en pérdida, la comisión de vendedora es Q0.00, nunca negativa.
+        Cada venta usa el costo y los gastos del lote del que salió la prenda. La mercadería sin costo registrado usa el precio de respaldo vigente el día de la venta. La comisión de tarjeta y el IVA se calculan sobre lo realmente cobrado por cada método. Si el periodo cierra en pérdida, la comisión de vendedora es Q0.00, nunca negativa.
       </p>
     </div>
   );

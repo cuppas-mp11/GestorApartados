@@ -937,3 +937,18 @@ Publícala en **pruebas** y en el **real**. Junto a las demás reglas:
 ```
 
 La vendedora puede registrar y ver envíos; solo la administradora puede anularlos.
+
+---
+
+## Paso 24: Costos por lote (⚠️ requiere agregar una regla)
+
+Publícala en **pruebas** y en el **real** antes de registrar mercadería. Junto a las demás reglas:
+
+```
+    match /lotCosts/{id} {
+      allow read, write: if request.auth != null &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
+```
+
+Solo la administradora puede ver y escribir los costos.
