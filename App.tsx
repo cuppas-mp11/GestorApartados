@@ -2185,9 +2185,9 @@ const App: React.FC = () => {
                 )}
                 <button
                   onClick={() => setPage('paquetes')}
-                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#8c3a4b]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
                 >
-                  <div className="bg-[#8c3a4b]/10 w-10 h-10 rounded-xl flex items-center justify-center text-lg">📦</div>
+                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center"><svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg></div>
                   <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Paquetes</p>
                   <p className="text-[11px] text-slate-400 font-bold leading-tight">
                     {packages.filter((p) => p.status === 'SENT').length > 0

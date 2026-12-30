@@ -65,7 +65,7 @@ export const WeekCloseButton: React.FC<Props> = ({ sales, reservations, purchase
     <>
       {variant === 'card' ? (
         <button onClick={openModal} className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#c9a876] transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]">
-          <div className="bg-[#c9a876]/15 w-10 h-10 rounded-xl flex items-center justify-center text-lg">💵</div>
+          <div className="bg-[#c9a876]/15 w-10 h-10 rounded-xl flex items-center justify-center"><svg className="w-5 h-5 text-[#8a6a3f]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg></div>
           <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Cerrar semana</p>
           <p className="text-[11px] text-slate-400 font-bold leading-tight">Enviar efectivo</p>
         </button>

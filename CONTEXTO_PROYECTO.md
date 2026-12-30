@@ -251,3 +251,10 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 ## v60 — Cerrar semana (28/12/2026)
 - Se quitó del cierre del día la pregunta de entrega (y la casilla del sobre de paquetes).
 - "Cerrar semana" (WeekCloseButton): rango de fechas, resumen por día (efectivo, compras, a enviar), sobre de paquetes, "Registrar envío". Colección `cashDeliveries` (regla Paso 23); admin puede anular. Lo enviado se resta por día (no se suma dos veces) y del siguiente cierre diario (`getDeliveredSince`, por fecha y hora).
+
+## v61 — Iconos (29/12/2026)
+- Paquetes y Cerrar semana usan iconos de línea (SVG) como el resto; sin emojis.
+
+## Pendiente acordado (aún NO construido): costos por prenda
+- La administradora pondrá costo c/u y casillas de gastos (planchado, empaque...) en cada prenda al registrar mercadería; joyas y oferta sin planchado. Costos guardados aparte (la vendedora no los ve), por lote; mismo código con costos distintos = promedio (provisional, a futuro código de barras). El costo debe seguir a la prenda al cambiar de lote.
+- Comisiones: se pagan cada mes o 15 días y habrá que hacer "cierres de comisiones". Sin fecha de inicio: la usuaria avisará. Falta definir qué hacer con la mercadería ya cargada sin costo (precio general de respaldo o completar costos).

@@ -91,7 +91,7 @@ const SalesTab: React.FC<Props> = ({ packages, webSales, webItems, webCredits, a
                       const pk = packages.find((x) => x.id === s.id);
                       const state = { PENDING_SEND: 'por enviar', SENT: 'enviado', RECEIVED: 'en tienda', DELIVERED: 'entregado', CANCELLED: 'anulado' }[pk?.status || 'PENDING_SEND'];
                       const paid = (pk?.payments || []).map((x) => `${paymentMethodLabel(x.method)} ${formatCurrency(x.amount)}`).join(' + ');
-                      return `${s.payOnPickup ? (paid ? paid : 'Paga al recoger') : ''} · 📦 ${state}`;
+                      return `${s.payOnPickup ? (paid ? paid : 'Paga al recoger') : ''} · Paquete ${state}`;
                     })()}
                     {s.shippingMode === 'included' && ` · envío ${formatCurrency(s.shippingCharged)} (costo ${formatCurrency(s.shippingCost)})`}
                     {s.trackingNumber && ` · guía ${s.trackingNumber}`}
@@ -264,7 +264,7 @@ const SaleForm: React.FC<{ webItems: WebItem[]; webCredits: WebCredit[]; onClose
           <div className="border border-[#8c3a4b]/25 bg-[#8c3a4b]/5 rounded-xl p-3 space-y-2">
             <label className="flex items-center gap-2 text-sm font-black text-slate-700 cursor-pointer">
               <input type="checkbox" className="w-4 h-4 accent-[#8c3a4b]" checked={pickup} onChange={(e) => setPickup(e.target.checked)} />
-              📦 Se recoge en la tienda
+              Se recoge en la tienda
             </label>
             {pickup && (
               <div className="grid grid-cols-2 gap-2">
