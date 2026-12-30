@@ -264,3 +264,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - Colección `lotCosts` (solo admin, Paso 24). `Lot.costLotId` hace que el costo siga a la prenda (renovación/devolución).
 - Finanzas usa el costo del lote de cada venta (stockAllocations); sin costo, respaldo: precio por prenda + todos los gastos (como antes). Ventas web sin cambios. Tarjeta para corregir costos en Finanzas.
 - Comisiones: aún sin fecha de inicio ni cierres.
+
+## v63 — Orden de accesos rápidos (29/12/2026)
+- Venta nueva, (Venta web admin), Cerrar el día, Cerrar semana, Ventas, Apartados, Inventario, Clientes, Devoluciones, Paquetes (icono corinto, fondo rosado).

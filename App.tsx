@@ -2203,21 +2203,8 @@ const App: React.FC = () => {
                     <p className="text-[11px] text-white/80 font-bold leading-tight">Solo administradora</p>
                   </button>
                 )}
-                <button
-                  onClick={() => setPage('paquetes')}
-                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
-                >
-                  <div className="bg-[#2bb297]/10 w-10 h-10 rounded-xl flex items-center justify-center"><svg className="w-5 h-5 text-[#1a8a72]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg></div>
-                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Paquetes</p>
-                  <p className="text-[11px] text-slate-400 font-bold leading-tight">
-                    {packages.filter((p) => p.status === 'SENT').length > 0
-                      ? `${packages.filter((p) => p.status === 'SENT').length} por recibir`
-                      : `${packages.filter((p) => p.status === 'RECEIVED').length} por entregar`}
-                  </p>
-                </button>
                 <DailyClosingButton deliveries={deliveries} packages={packages} variant="card" sales={sales} closings={closings} purchases={purchases} reservations={reservations} returns={returns} aliases={aliases} onSend={sendDailyClosing} />
                 <WeekCloseButton variant="card" sales={sales} reservations={reservations} purchases={purchases} closings={closings} packages={packages} deliveries={deliveries} aliases={aliases} role={role} onRegister={addDelivery} onVoid={voidDelivery} />
-
                 <button
                   onClick={() => setPage('ventas')}
                   className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
@@ -2230,7 +2217,6 @@ const App: React.FC = () => {
                   <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Ventas</p>
                   <p className="text-[11px] text-slate-400 font-bold leading-tight">{salesToday.length} hoy</p>
                 </button>
-
                 <button
                   onClick={() => setPage('apartados')}
                   className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
@@ -2246,7 +2232,6 @@ const App: React.FC = () => {
                     <span className="absolute top-2 right-2 bg-[#8c3a4b] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{overdueCount}</span>
                   )}
                 </button>
-
                 <button
                   onClick={() => setPage('inventario')}
                   className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
@@ -2265,7 +2250,6 @@ const App: React.FC = () => {
                     <span className="absolute top-2 right-2 bg-[#c9a876] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{pendingLotsCount}</span>
                   )}
                 </button>
-
                 <button
                   onClick={() => setPage('clientes')}
                   className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
@@ -2278,7 +2262,6 @@ const App: React.FC = () => {
                   <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Clientes</p>
                   <p className="text-[11px] text-slate-400 font-bold leading-tight">{customers.length} registrada{customers.length === 1 ? '' : 's'}</p>
                 </button>
-
                 <button
                   onClick={() => setPage('devoluciones')}
                   className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#2bb297]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
@@ -2293,6 +2276,18 @@ const App: React.FC = () => {
                   {role === 'admin' && pendingReturnsCount > 0 && (
                     <span className="absolute top-2 right-2 bg-[#c9a876] text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">{pendingReturnsCount}</span>
                   )}
+                </button>
+                <button
+                  onClick={() => setPage('paquetes')}
+                  className="relative bg-white px-2 py-3 rounded-2xl border border-slate-200 hover:shadow-md hover:border-[#8c3a4b]/40 transition flex flex-col items-center justify-center text-center gap-1 min-h-[92px]"
+                >
+                  <div className="bg-[#8c3a4b]/10 w-10 h-10 rounded-xl flex items-center justify-center"><svg className="w-5 h-5 text-[#8c3a4b]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg></div>
+                  <p className="font-black text-slate-800 text-[13px] leading-tight mt-1">Paquetes</p>
+                  <p className="text-[11px] text-slate-400 font-bold leading-tight">
+                    {packages.filter((p) => p.status === 'SENT').length > 0
+                      ? `${packages.filter((p) => p.status === 'SENT').length} por recibir`
+                      : `${packages.filter((p) => p.status === 'RECEIVED').length} por entregar`}
+                  </p>
                 </button>
               </div>
 
