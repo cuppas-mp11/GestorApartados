@@ -2351,7 +2351,7 @@ const App: React.FC = () => {
                   <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest">Resumen</h2>
                   <SalesExportMenu sales={sales} aliases={aliases} />
                 </div>
-                <ClosingsPanel closings={closings} sales={sales} webSales={getPaidWebSales(webSales, packages)} deliveries={deliveries} onVoidDelivery={voidDelivery} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
+                <ClosingsPanel closings={closings} sales={sales} webSales={role === 'admin' ? getPaidWebSales(webSales, packages) : []} deliveries={deliveries} onVoidDelivery={voidDelivery} aliases={aliases} role={role} onMarkSeen={markClosingSeen} />
                 <SalesStats sales={sales} />
                 <TodaySalesHistory sales={sales} role={role} onCancelSale={cancelSale} onEditSale={setEditingSale} />
               </div>

@@ -16,17 +16,20 @@ interface ClosingsPanelProps {
   onMarkSeen: (closing: DailyClosing) => void;
 }
 
-// Para la administradora: cierres del día y de semana en una sola lista, una línea
-// por cierre; al tocarla se ve el detalle. Los del día sin revisar salen como NUEVO.
+// Cierres del día y de semana en una sola lista, una línea por cierre; al tocarla se
+// ve el detalle. La vendedora solo consulta: "NUEVO", "Marcar visto" y "Anular" son
+// de la administradora.
 export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, webSales = [], aliases, role, deliveries = [], onVoidDelivery, onMarkSeen }) => {
   const [expanded, setExpanded] = useState(false);
   const [openId, setOpenId] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<DailyClosing | null>(null);
-  if (role !== 'admin' || (closings.length === 0 && deliveries.length === 0)) return null;
+  if (!role || (closings.length === 0 && deliveries.length === 0)) return null;
 
   const sorted = [...closings].sort((a, b) => b.date.localeCompare(a.date));
-  const unseen = sorted.filter((c) => !c.seenAt).length;
+  const isAdmin = role === 'admin';
+  const isNew = (c: DailyClosing) => isAdmin && !c.seenAt;
+  const unseen = sorted.filter(isNew).length;
   const latest = sorted[0];
   const sentAfter = getDeliveredSince(deliveries, latest);
   const cutoff = new Date();
@@ -38,7 +41,7 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
     ...sorted.map((c) => ({ key: `d-${c.id}`, order: `${c.date}-0-${c.closedAt}`, day: c, week: undefined as CashDelivery | undefined })),
     ...deliveries.map((d) => ({ key: `w-${d.id}`, order: `${d.to}-1-${d.createdAt}`, day: undefined as DailyClosing | undefined, week: d })),
   ].sort((a, b) => b.order.localeCompare(a.order));
-  const visible = expanded ? rows : rows.filter((r, i) => i < 7 || (r.day && !r.day.seenAt));
+  const visible = expanded ? rows : rows.filter((r, i) => i < 7 || (r.day && isNew(r.day)));
 
   const pdf = async (c: DailyClosing) => {
     setBusyId(c.id);
@@ -102,12 +105,12 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
           const c = r.day!;
           const cash = getCashStatus(c);
           return (
-            <div key={r.key} className={`rounded-xl border px-3 py-2 ${c.seenAt ? 'border-slate-200' : 'border-[#c9a876]/50 bg-[#c9a876]/10'}`}>
+            <div key={r.key} className={`rounded-xl border px-3 py-2 ${isNew(c) ? 'border-[#c9a876]/50 bg-[#c9a876]/10' : 'border-slate-200'}`}>
               <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-3 text-left">
                 <span>
                   <span className="block text-[9px] font-black text-slate-400 uppercase">
                     Cierre del día
-                    {!c.seenAt && <span className="ml-2 text-white bg-[#8c3a4b] px-1.5 py-0.5 rounded-full">NUEVO</span>}
+                    {isNew(c) && <span className="ml-2 text-white bg-[#8c3a4b] px-1.5 py-0.5 rounded-full">NUEVO</span>}
                     {!cash.ok && <span className="ml-2 text-[#8c3a4b] whitespace-nowrap">{cash.label}</span>}
                   </span>
                   <span className="block text-sm font-bold text-slate-700">{shortDay(c.date)}</span>
@@ -134,7 +137,7 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
                   <button onClick={() => pdf(c)} disabled={busyId === c.id} className="text-[10px] font-black text-slate-600 border border-slate-300 hover:bg-slate-100 px-2.5 py-1 rounded-lg uppercase">
                     PDF
                   </button>
-                  {!c.seenAt && (
+                  {isNew(c) && (
                     <button onClick={() => onMarkSeen(c)} className="text-[10px] font-black text-white bg-[#2bb297] hover:bg-[#1a8a72] px-2.5 py-1 rounded-lg uppercase">
                       Marcar visto
                     </button>

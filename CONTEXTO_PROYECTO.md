@@ -271,4 +271,5 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 ## v64 — Sección "Cierres" (30/12/2026)
 - Ventas → Resumen (admin): título "Cierres", tarjetas caja chica / enviado, y una sola lista con cierres de semana y del día, una línea cada uno (tocar para ver detalle). 7 visibles + "Ver todos" (los NUEVO nunca se ocultan).
 - En la ventana "Cerrar semana" el historial se llama "Cierres de semana".
+- v65: la vendedora también ve "Cierres" (solo consulta y PDF), dentro de Ventas → "Ver resumen del día".
 - Pendiente de decidir: aviso NUEVO / "Marcar visto" para cierres de semana.
