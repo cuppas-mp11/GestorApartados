@@ -246,7 +246,7 @@ export const sharePdf = async (doc: jsPDF, fileName: string, title: string): Pro
 export const buildDeliveryPdf = async (d: CashDelivery, aliases: Record<string, string>) => {
   const doc = new jsPDF();
   doc.setFontSize(14);
-  doc.text('Envío de efectivo', 14, 16);
+  doc.text('Cierre de semana - envío de efectivo', 14, 16);
   doc.setFontSize(9);
   doc.text(`Del ${shortDay(d.from)} al ${shortDay(d.to)} · ${getDisplayName(d.createdByEmail, aliases)} · ${new Date(d.createdAt).toLocaleString('es-GT')}${d.status === 'VOIDED' ? ' · ANULADO' : ''}`, 14, 23);
   autoTable(doc, {

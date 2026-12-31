@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CashDelivery, DailyClosing, Sale, UserRole, WebSale } from '../types';
-import { formatCurrency, formatDate, getCashStatus, getDeliveredSince, getDisplayName, isSameLocalDay, PAYMENT_METHODS } from '../utils';
-import { DeliveryList } from './DeliveryList';
+import { formatCurrency, formatDate, getCashStatus, getDeliveredSince, getDisplayName, isSameLocalDay, PAYMENT_METHODS, shortDay } from '../utils';
+import { DeliveryDetail } from './DeliveryList';
 import { ClosingView, EyeIcon } from './ClosingView';
 import { buildDayReportPdf, dayReportFileName, downloadPdf } from '../reportPdf';
 
@@ -16,10 +16,11 @@ interface ClosingsPanelProps {
   onMarkSeen: (closing: DailyClosing) => void;
 }
 
-// Para la administradora: cierres del día enviados por la vendedora, con el
-// cuadre de efectivo. Los que aún no ha revisado salen marcados como NUEVO.
+// Para la administradora: cierres del día y de semana en una sola lista, una línea
+// por cierre; al tocarla se ve el detalle. Los del día sin revisar salen como NUEVO.
 export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, webSales = [], aliases, role, deliveries = [], onVoidDelivery, onMarkSeen }) => {
   const [expanded, setExpanded] = useState(false);
+  const [openId, setOpenId] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<DailyClosing | null>(null);
   if (role !== 'admin' || (closings.length === 0 && deliveries.length === 0)) return null;
@@ -32,7 +33,12 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
   cutoff.setDate(cutoff.getDate() - 30);
   const sent30 = sorted.filter((c) => c.date >= cutoff.toISOString().slice(0, 10)).reduce((acc, c) => acc + (c.sentToAdmin || 0), 0)
     + deliveries.filter((d) => d.status === 'ACTIVE' && d.createdAt >= cutoff.toISOString()).reduce((acc, d) => acc + d.salesAmount + d.packagesAmount, 0);
-  const visible = expanded ? sorted : sorted.slice(0, 3);
+  // El cierre de semana queda arriba del cierre del último día que abarca.
+  const rows = [
+    ...sorted.map((c) => ({ key: `d-${c.id}`, order: `${c.date}-0-${c.closedAt}`, day: c, week: undefined as CashDelivery | undefined })),
+    ...deliveries.map((d) => ({ key: `w-${d.id}`, order: `${d.to}-1-${d.createdAt}`, day: undefined as DailyClosing | undefined, week: d })),
+  ].sort((a, b) => b.order.localeCompare(a.order));
+  const visible = expanded ? rows : rows.filter((r, i) => i < 7 || (r.day && !r.day.seenAt));
 
   const pdf = async (c: DailyClosing) => {
     setBusyId(c.id);
@@ -48,12 +54,12 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
     <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-4">
       <div className="flex items-center justify-between mb-3">
         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-          Cierres del día
+          Cierres
           {unseen > 0 && <span className="ml-2 bg-[#8c3a4b] text-white px-2 py-0.5 rounded-full normal-case tracking-normal">{unseen} nuevo{unseen === 1 ? '' : 's'}</span>}
         </p>
-        {sorted.length > 3 && (
+        {rows.length > 7 && (
           <button onClick={() => setExpanded(!expanded)} className="text-[10px] font-black text-[#2bb297] hover:text-[#1a8a72] uppercase">
-            {expanded ? 'Ver menos' : `Ver todos (${sorted.length})`}
+            {expanded ? 'Ver menos' : `Ver todos (${rows.length})`}
           </button>
         )}
       </div>
@@ -71,31 +77,53 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
         </div>
       </div>
 
-      <div className="mb-3"><DeliveryList deliveries={deliveries} aliases={aliases} role={role} onVoid={onVoidDelivery} limit={expanded ? 50 : 3} /></div>
-
-      <div className="space-y-2">
-        {visible.map((c) => {
+      <div className="space-y-1.5">
+        {visible.map((r) => {
+          const open = openId === r.key;
+          const toggle = () => setOpenId(open ? '' : r.key);
+          if (r.week) {
+            const d = r.week;
+            return (
+              <div key={r.key} className={`rounded-xl border border-[#2bb297]/40 bg-[#2bb297]/10 px-3 py-2 ${d.status === 'VOIDED' ? 'opacity-50' : ''}`}>
+                <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-3 text-left">
+                  <span>
+                    <span className="block text-[9px] font-black text-[#1a8a72] uppercase">Cierre de semana{d.status === 'VOIDED' && ' · anulado'}</span>
+                    <span className="block text-sm font-bold text-slate-700">{shortDay(d.from)} → {shortDay(d.to)}</span>
+                  </span>
+                  <span className="text-right">
+                    <span className="block text-sm font-black text-[#1a8a72]">{formatCurrency(d.salesAmount + d.packagesAmount)}</span>
+                    <span className="block text-[9px] font-bold text-slate-400">enviado</span>
+                  </span>
+                </button>
+                {open && <DeliveryDetail delivery={d} aliases={aliases} role={role} onVoid={onVoidDelivery} />}
+              </div>
+            );
+          }
+          const c = r.day!;
           const cash = getCashStatus(c);
           return (
-            <div key={c.id} className={`rounded-xl border px-3 py-3 ${c.seenAt ? 'border-slate-100 bg-slate-50' : 'border-[#c9a876]/50 bg-[#c9a876]/10'}`}>
-              <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div>
-                  <p className="text-sm font-black text-slate-800">
-                    {formatDate(c.date)}
-                    {!c.seenAt && <span className="ml-2 text-[9px] font-black text-white bg-[#8c3a4b] px-1.5 py-0.5 rounded-full align-middle">NUEVO</span>}
-                  </p>
+            <div key={r.key} className={`rounded-xl border px-3 py-2 ${c.seenAt ? 'border-slate-200' : 'border-[#c9a876]/50 bg-[#c9a876]/10'}`}>
+              <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center justify-between gap-3 text-left">
+                <span>
+                  <span className="block text-[9px] font-black text-slate-400 uppercase">
+                    Cierre del día
+                    {!c.seenAt && <span className="ml-2 text-white bg-[#8c3a4b] px-1.5 py-0.5 rounded-full">NUEVO</span>}
+                    {!cash.ok && <span className="ml-2 text-[#8c3a4b] whitespace-nowrap">{cash.label}</span>}
+                  </span>
+                  <span className="block text-sm font-bold text-slate-700">{shortDay(c.date)}</span>
+                </span>
+                <span className="text-right">
+                  <span className="block text-sm font-black text-slate-700">{formatCurrency(c.totalSold)}</span>
+                  <span className="block text-[9px] font-bold text-slate-400">vendido</span>
+                </span>
+              </button>
+              {open && (
+                <div className="mt-2 pt-2 border-t border-slate-100">
                   <p className="text-[10px] text-slate-400 font-bold">
                     {getDisplayName(c.closedByEmail, aliases)} · {new Date(c.closedAt).toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit' })}
                     {c.seenAt && ` · visto por ${getDisplayName(c.seenByEmail, aliases)}`}
                   </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-black text-[#1a8a72]">{formatCurrency(c.totalSold)}</p>
-                  <p className="text-[10px] text-slate-400 font-bold">Ventas: {c.salesCount}</p>
-                  <p className="text-[10px] text-slate-400 font-bold">Prendas: {c.itemsCount}</p>
-                </div>
-              </div>
-
+                  <p className="text-[10px] text-slate-400 font-bold">Ventas: {c.salesCount} · Prendas: {c.itemsCount}</p>
               <div className="mt-2 flex items-center justify-between gap-3 flex-wrap">
                 <div className="text-[11px] font-bold text-slate-500">
                   Efectivo: sistema {formatCurrency(c.expectedCash)} · contado {formatCurrency(c.countedCash)}{' '}
@@ -125,6 +153,8 @@ export const ClosingsPanel: React.FC<ClosingsPanelProps> = ({ closings, sales, w
                 {c.cancelledCount > 0 && ` · ${c.cancelledCount} anulada(s)`}
               </p>
               {c.note && <p className="text-[11px] text-slate-600 font-bold mt-1">📝 {c.note}</p>}
+                </div>
+              )}
             </div>
           );
         })}
