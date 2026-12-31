@@ -273,3 +273,6 @@ Todo el sistema calculaba "hoy" usando la hora UTC en vez de la hora de Guatemal
 - En la ventana "Cerrar semana" el historial se llama "Cierres de semana".
 - v65: la vendedora también ve "Cierres" (solo consulta y PDF), dentro de Ventas → "Ver resumen del día".
 - Pendiente de decidir: aviso NUEVO / "Marcar visto" para cierres de semana.
+
+## v66 — Ojito en cierre de semana (30/12/2026)
+- El detalle del cierre de semana tiene ojito (vista en pantalla), PDF y Anular (admin), igual estilo que el cierre del día.
